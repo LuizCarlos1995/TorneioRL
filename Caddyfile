@@ -1,0 +1,4 @@
+http://campRL.com.br {
+  encode gzip zstd
+  reverse_proxy localhost:3000
+}

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Campeonato Strange_L2R2</title>
+    <link rel="stylesheet" href="styles/main.css" />
+  </head>
+
+  <body>
+    <div class="container">
+      <div class="layout">
+        <div class="leftCol">
+          <header class="header">
+            <div class="headerTop">
+              <div class="titleBlock">
+                <div class="icon" aria-hidden="true">🏆</div>
+                <div>
+                  <h1 id="tournamentTitle" class="title">Campeonato Resenha</h1>
+                  <p class="subtitle">Rocket League | Strange_L2R2</p>
+                </div>
+              </div>
+
+              <div class="controls">
+                <div class="field">
+                  <label for="tournamentName">Nome do campeonato</label>
+                  <input
+                    id="tournamentName"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </div>
+
+                <div class="field">
+                  <label for="playersCount">Qtd. jogadores</label>
+                  <input
+                    id="playersCount"
+                    type="number"
+                    min="2"
+                    max="64"
+                    step="1"
+                  />
+                </div>
+
+                <button id="resetBtn" type="button" class="btn danger">
+                  Zerar
+                </button>
+
+                <button id="shuffleBtn" type="button" class="btn">
+                  Sortear chaves
+                </button>
+              </div>
+            </div>
+
+            <p class="hint">
+              ✍️ Digite os nomes | 🖱️ Clique no vencedor para avançar
+            </p>
+          </header>
+
+          <section class="panel" aria-label="Jogadores">
+            <div class="panelHeader">
+              <h2 class="panelTitle">Jogadores</h2>
+              <div id="playersMeta" class="panelMeta"></div>
+            </div>
+            <div id="playersGrid" class="playersGrid"></div>
+          </section>
+        </div>
+
+        <div class="centerCol">
+          <section class="panel" aria-label="Chaves">
+            <div class="panelHeader">
+              <h2 class="panelTitle">Chaves</h2>
+              <div id="bracketMeta" class="panelMeta"></div>
+            </div>
+
+            <div class="bracketScroll">
+              <div id="bracket" class="bracket"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="rightCol">
+          <section class="panel" aria-label="Ranking">
+            <div class="panelHeader">
+              <h2 class="panelTitle">Ranking</h2>
+              <button id="rankingResetBtn" type="button" class="btn danger small">
+                Resetar ranking
+              </button>
+            </div>
+
+            <p class="rankingLegend">
+              Participou +1 | Semifinal +1.5 | Final +2 | Campeao +3
+            </p>
+
+            <div class="rankingTableWrap">
+              <table class="rankingTable" aria-label="Ranking de jogadores">
+                <thead>
+                  <tr>
+                    <th>Pos</th>
+                    <th>Jogador</th>
+                    <th>Pontos</th>
+                    <th>Torneios</th>
+                  </tr>
+                </thead>
+                <tbody id="rankingBody"></tbody>
+              </table>
+              <p id="rankingEmpty" class="rankingEmpty">
+                Nenhum ranking salvo ainda.
+              </p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="scripts/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+
+# Logs (NSSM stdout/stderr, incluindo rotacionados)
+logs/
+backend/logs/
+
+# Dados de runtime (superados pelo MySQL na Fase 3, gerados automaticamente)
+backend/data/tournament.json
+backend/data/ranking.json
+
+# OS
+Thumbs.db
+.DS_Store
