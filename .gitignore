@@ -15,3 +15,7 @@ backend/data/ranking.json
 # OS
 Thumbs.db
 .DS_Store
+
+# planos internos
+analise-o-arquivo-index-html-misty-popcorn.md
+.claude/
