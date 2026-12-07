@@ -17,35 +17,40 @@ export async function getRanking() {
   return { players };
 }
 
-export async function saveRanking(rankingState) {
-  const entries = Object.entries(rankingState.players ?? {});
-  if (entries.length === 0) return rankingState;
-
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-
-    for (const [key, entry] of entries) {
-      await conn.query(
-        `INSERT INTO ranking_players (name_key, display_name, points, tournaments_count)
-         VALUES (?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           display_name = VALUES(display_name),
-           points = VALUES(points),
-           tournaments_count = VALUES(tournaments_count)`,
-        [key, entry.name, entry.points, entry.tournaments]
-      );
-    }
-
-    await conn.commit();
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
+/**
+ * Aplica, de forma incremental, as mudanças calculadas por computeRankingChanges:
+ * desfaz a premiação anterior (revert) e aplica a nova (apply).
+ * Deve ser chamada dentro de uma transação já aberta em `conn`.
+ */
+export async function applyRankingChanges(conn, { revert = [], apply = [] }) {
+  for (const award of revert) {
+    await conn.query(
+      `UPDATE ranking_players
+         SET points = points - ?, tournaments_count = tournaments_count - 1
+       WHERE name_key = ?`,
+      [award.points, award.key]
+    );
   }
 
-  return rankingState;
+  for (const award of apply) {
+    await conn.query(
+      `INSERT INTO ranking_players (name_key, display_name, points, tournaments_count)
+       VALUES (?, ?, ?, 1)
+       ON DUPLICATE KEY UPDATE
+         display_name = VALUES(display_name),
+         points = points + VALUES(points),
+         tournaments_count = tournaments_count + 1`,
+      [award.key, award.name, award.points]
+    );
+  }
+
+  if (revert.length > 0) {
+    // Remove quem ficou sem nenhum torneio após desfazer a premiação.
+    await conn.query(
+      'DELETE FROM ranking_players WHERE tournaments_count <= 0 AND points <= 0 AND name_key IN (?)',
+      [revert.map((a) => a.key)]
+    );
+  }
 }
 
 export async function resetRanking() {

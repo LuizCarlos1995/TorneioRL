@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as rankingRepository from '../repositories/rankingRepository.js';
 import { sortRankingEntries } from '../services/ranking.js';
+import { withLock } from '../utils/mutex.js';
 
 const router = Router();
 
@@ -19,7 +20,7 @@ router.get(
 router.post(
   '/reset',
   asyncHandler(async (req, res) => {
-    await rankingRepository.resetRanking();
+    await withLock(() => rankingRepository.resetRanking());
     res.json({ entries: [] });
   })
 );

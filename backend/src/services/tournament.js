@@ -7,6 +7,9 @@ const DEFAULT_PLAYERS_COUNT = 6;
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 64;
 const SCORE_MAX_DIGITS = 2;
+// Limites de tamanho (o banco aceita até 255; valores maiores geravam erro 500).
+export const TOURNAMENT_NAME_MAX_LENGTH = 100;
+export const PLAYER_NAME_MAX_LENGTH = 60;
 
 export function clampInt(value, min, max) {
   if (!Number.isFinite(value)) return min;
@@ -46,6 +49,8 @@ function buildWinnersAndScoresForSize(bracketSize) {
 function reinitBracketState(tournament) {
   tournament.tournamentId += 1;
   tournament.lastAwardedTournamentId = -1;
+  // Nova sessão: a premiação da sessão anterior passa a ser definitiva.
+  tournament.awardedPoints = null;
   tournament.bracketSize = nextPowerOfTwo(tournament.playersCount);
 
   const { roundsCount, winners, scores } = buildWinnersAndScoresForSize(tournament.bracketSize);
@@ -68,6 +73,7 @@ export function createDefaultTournament() {
     roundsCount,
     tournamentId: 1,
     lastAwardedTournamentId: -1,
+    awardedPoints: null,
   };
 }
 
@@ -79,7 +85,7 @@ export function isAllNamesFilled(tournament) {
 }
 
 export function setTournamentName(tournament, name) {
-  tournament.tournamentName = String(name ?? '');
+  tournament.tournamentName = String(name ?? '').slice(0, TOURNAMENT_NAME_MAX_LENGTH);
   return tournament;
 }
 
@@ -99,7 +105,7 @@ export function setPlayerName(tournament, index, name) {
   if (!Number.isInteger(index) || index < 0 || index >= tournament.playersCount) {
     return tournament;
   }
-  tournament.players[index] = String(name ?? '');
+  tournament.players[index] = String(name ?? '').slice(0, PLAYER_NAME_MAX_LENGTH);
   return tournament;
 }
 

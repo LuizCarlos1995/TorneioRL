@@ -26,23 +26,39 @@ function buildWinnersAndScoresFromMatches(bracketSize, matches) {
   return { roundsCount, winners, scores };
 }
 
-export async function getTournament() {
-  const [tournamentRows] = await pool.query('SELECT * FROM tournaments ORDER BY id DESC LIMIT 1');
+function parseAwardedPoints(value) {
+  if (value == null) return null;
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  return value;
+}
+
+/**
+ * Lê o torneio atual. Aceita uma conexão com transação aberta (`conn`);
+ * por padrão usa o pool.
+ */
+export async function getTournament(conn = pool) {
+  const [tournamentRows] = await conn.query('SELECT * FROM tournaments ORDER BY id DESC LIMIT 1');
 
   if (tournamentRows.length === 0) {
-    return saveTournament(createDefaultTournament());
+    return saveTournament(createDefaultTournament(), conn === pool ? undefined : conn);
   }
 
   const row = tournamentRows[0];
 
-  const [playerRows] = await pool.query(
+  const [playerRows] = await conn.query(
     'SELECT slot_index, name FROM tournament_players WHERE tournament_id = ? ORDER BY slot_index',
     [row.id]
   );
   const players = Array(row.players_count).fill('');
   for (const p of playerRows) players[p.slot_index] = p.name;
 
-  const [matchRows] = await pool.query(
+  const [matchRows] = await conn.query(
     'SELECT round_index, match_index, winner_slot, score_p1, score_p2 FROM tournament_matches WHERE tournament_id = ?',
     [row.id]
   );
@@ -59,45 +75,48 @@ export async function getTournament() {
     roundsCount,
     tournamentId: row.session_id,
     lastAwardedTournamentId: row.last_awarded_session_id ?? -1,
+    awardedPoints: parseAwardedPoints(row.awarded_points),
   };
 }
 
-export async function saveTournament(tournament) {
-  const conn = await pool.getConnection();
+/**
+ * Salva o torneio. Se `externalConn` for passado, usa a transação já aberta pelo
+ * chamador (sem commit/rollback aqui); senão abre e fecha a própria transação.
+ */
+export async function saveTournament(tournament, externalConn) {
+  const ownsConnection = !externalConn;
+  const conn = externalConn ?? (await pool.getConnection());
   try {
-    await conn.beginTransaction();
+    if (ownsConnection) await conn.beginTransaction();
 
     let tournamentId = tournament.id;
+    const awardedJson = tournament.awardedPoints ? JSON.stringify(tournament.awardedPoints) : null;
+    const columns = [
+      tournament.tournamentId,
+      tournament.tournamentName,
+      tournament.playersCount,
+      tournament.bracketSize,
+      tournament.roundsCount,
+      tournament.lastAwardedTournamentId,
+      awardedJson,
+    ];
 
     if (tournamentId) {
       await conn.query(
         `UPDATE tournaments
-         SET session_id = ?, tournament_name = ?, players_count = ?, bracket_size = ?, rounds_count = ?, last_awarded_session_id = ?
+         SET session_id = ?, tournament_name = ?, players_count = ?, bracket_size = ?, rounds_count = ?,
+             last_awarded_session_id = ?, awarded_points = ?
          WHERE id = ?`,
-        [
-          tournament.tournamentId,
-          tournament.tournamentName,
-          tournament.playersCount,
-          tournament.bracketSize,
-          tournament.roundsCount,
-          tournament.lastAwardedTournamentId,
-          tournamentId,
-        ]
+        [...columns, tournamentId]
       );
       await conn.query('DELETE FROM tournament_players WHERE tournament_id = ?', [tournamentId]);
       await conn.query('DELETE FROM tournament_matches WHERE tournament_id = ?', [tournamentId]);
     } else {
       const [result] = await conn.query(
-        `INSERT INTO tournaments (session_id, tournament_name, players_count, bracket_size, rounds_count, last_awarded_session_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          tournament.tournamentId,
-          tournament.tournamentName,
-          tournament.playersCount,
-          tournament.bracketSize,
-          tournament.roundsCount,
-          tournament.lastAwardedTournamentId,
-        ]
+        `INSERT INTO tournaments
+           (session_id, tournament_name, players_count, bracket_size, rounds_count, last_awarded_session_id, awarded_points)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        columns
       );
       tournamentId = result.insertId;
     }
@@ -125,13 +144,13 @@ export async function saveTournament(tournament) {
       );
     }
 
-    await conn.commit();
+    if (ownsConnection) await conn.commit();
 
     return { ...tournament, id: tournamentId };
   } catch (err) {
-    await conn.rollback();
+    if (ownsConnection) await conn.rollback();
     throw err;
   } finally {
-    conn.release();
+    if (ownsConnection) conn.release();
   }
 }

@@ -548,3 +548,28 @@ input[type="number"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* Aviso de erro (falha de rede/API) */
+.errorToast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 1000;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--red-600);
+  background: var(--slate-900);
+  color: #fff;
+  font-size: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.errorToast.visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+}

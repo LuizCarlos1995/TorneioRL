@@ -4,6 +4,10 @@ import * as api from './api.js';
 
 const SCORE_MAX_DIGITS = 2;
 const SYNC_DEBOUNCE_MS = 300;
+// Mesmos limites validados no backend (backend/src/services/tournament.js).
+const TOURNAMENT_NAME_MAX_LENGTH = 100;
+const PLAYER_NAME_MAX_LENGTH = 60;
+const ERROR_TOAST_MS = 5000;
 
 // Últimos dados conhecidos vindos do servidor.
 let tournament = null;
@@ -13,6 +17,53 @@ let rankingEntries = [];
 let tournamentNameDebounce = null;
 const nameDebounceTimers = new Map();
 const scoreDebounceTimers = new Map();
+
+// Valores digitados que ainda não foram confirmados pelo servidor. Uma resposta
+// de outra requisição não pode sobrescrevê-los (senão o que foi digitado "some").
+let pendingTournamentName = null;
+const pendingNames = new Map();
+const pendingScores = new Map();
+
+// Cada requisição recebe um número; respostas mais antigas que a última aplicada
+// são descartadas, evitando que uma resposta atrasada volte a tela para um estado velho.
+let requestSeq = 0;
+let lastAppliedSeq = 0;
+
+let errorToastTimer = null;
+
+function showError(message) {
+  let toast = document.getElementById('errorToast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'errorToast';
+    toast.className = 'errorToast';
+    toast.setAttribute('role', 'alert');
+    document.body.append(toast);
+  }
+  toast.textContent = message || 'Algo deu errado. Tente novamente.';
+  toast.classList.add('visible');
+  if (errorToastTimer) clearTimeout(errorToastTimer);
+  errorToastTimer = setTimeout(() => toast.classList.remove('visible'), ERROR_TOAST_MS);
+}
+
+/**
+ * Executa uma chamada à API mostrando o erro ao usuário em vez de falhar em silêncio.
+ * Retorna { data, seq } ou null em caso de erro.
+ */
+async function callApi(fn) {
+  const seq = ++requestSeq;
+  try {
+    const data = await fn();
+    return { data, seq };
+  } catch (err) {
+    showError(
+      err instanceof TypeError
+        ? 'Sem conexão com o servidor. Verifique se o backend está rodando.'
+        : err.message
+    );
+    return null;
+  }
+}
 
 const els = {
   tournamentTitle: document.getElementById('tournamentTitle'),
@@ -29,9 +80,43 @@ const els = {
   rankingResetBtn: document.getElementById('rankingResetBtn'),
 };
 
-function applyResponse(data) {
+/**
+ * Aplica a resposta do servidor. Retorna false se ela for mais antiga que a última
+ * já aplicada (nesse caso é ignorada).
+ */
+function applyResponse(result) {
+  if (!result) return false;
+  const { data, seq } = result;
+  if (seq < lastAppliedSeq) return false;
+  lastAppliedSeq = seq;
+
   tournament = data.state;
   bracket = data.bracket;
+
+  // Reaplica por cima o que o usuário digitou e ainda está a caminho do servidor.
+  if (pendingTournamentName !== null) tournament.tournamentName = pendingTournamentName;
+  for (const [index, value] of pendingNames) {
+    if (index < tournament.playersCount) tournament.players[index] = value;
+  }
+  for (const [key, value] of pendingScores) {
+    const [r, m, slot] = key.split('-').map(Number);
+    if (tournament.scores?.[r]?.[m]) tournament.scores[r][m][slot] = value;
+  }
+
+  if (data.rankingChanged) refreshRanking();
+  return true;
+}
+
+function clearPendingEdits() {
+  if (tournamentNameDebounce) clearTimeout(tournamentNameDebounce);
+  tournamentNameDebounce = null;
+  pendingTournamentName = null;
+  for (const timer of nameDebounceTimers.values()) clearTimeout(timer);
+  nameDebounceTimers.clear();
+  pendingNames.clear();
+  for (const timer of scoreDebounceTimers.values()) clearTimeout(timer);
+  scoreDebounceTimers.clear();
+  pendingScores.clear();
 }
 
 function isAllNamesFilled() {
@@ -51,33 +136,42 @@ function getScore(roundIndex, matchIndex, slot) {
 }
 
 function scheduleTournamentNameSync(value) {
+  pendingTournamentName = value;
   if (tournamentNameDebounce) clearTimeout(tournamentNameDebounce);
   tournamentNameDebounce = setTimeout(async () => {
-    const data = await api.setTournamentName(value);
-    applyResponse(data);
+    tournamentNameDebounce = null;
+    const result = await callApi(() => api.setTournamentName(value));
+    // Só libera o valor pendente se o usuário não digitou nada novo nesse meio-tempo.
+    if (pendingTournamentName === value) pendingTournamentName = null;
+    applyResponse(result);
   }, SYNC_DEBOUNCE_MS);
 }
 
 function scheduleNameSync(index, value) {
   const key = index;
+  pendingNames.set(key, value);
   if (nameDebounceTimers.has(key)) clearTimeout(nameDebounceTimers.get(key));
   const timer = setTimeout(async () => {
     nameDebounceTimers.delete(key);
-    const data = await api.setPlayerName(index, value);
-    applyResponse(data);
-    renderBracket();
-    updateShuffleButtonState();
+    const result = await callApi(() => api.setPlayerName(index, value));
+    if (pendingNames.get(key) === value) pendingNames.delete(key);
+    if (applyResponse(result)) {
+      renderBracket();
+      updateShuffleButtonState();
+    }
   }, SYNC_DEBOUNCE_MS);
   nameDebounceTimers.set(key, timer);
 }
 
 function scheduleScoreSync(roundIndex, matchIndex, slot, value) {
   const key = `${roundIndex}-${matchIndex}-${slot}`;
+  pendingScores.set(key, value);
   if (scoreDebounceTimers.has(key)) clearTimeout(scoreDebounceTimers.get(key));
   const timer = setTimeout(async () => {
     scoreDebounceTimers.delete(key);
-    const data = await api.setScore(roundIndex, matchIndex, slot, value);
-    applyResponse(data);
+    const result = await callApi(() => api.setScore(roundIndex, matchIndex, slot, value));
+    if (pendingScores.get(key) === value) pendingScores.delete(key);
+    applyResponse(result);
   }, SYNC_DEBOUNCE_MS);
   scoreDebounceTimers.set(key, timer);
 }
@@ -98,6 +192,7 @@ function buildPlayersInputs() {
     input.type = 'text';
     input.autocomplete = 'off';
     input.spellcheck = false;
+    input.maxLength = PLAYER_NAME_MAX_LENGTH;
     input.placeholder = `Jogador ${i + 1}`;
     input.value = tournament.players[i] ?? '';
     input.addEventListener('input', () => {
@@ -114,10 +209,8 @@ function buildPlayersInputs() {
 }
 
 async function handleSetWinner(roundIndex, matchIndex, slot) {
-  const data = await api.setWinner(roundIndex, matchIndex, slot);
-  applyResponse(data);
-  renderBracket();
-  await refreshRanking();
+  const result = await callApi(() => api.setWinner(roundIndex, matchIndex, slot));
+  if (applyResponse(result)) renderBracket();
 }
 
 function renderHeader() {
@@ -164,14 +257,19 @@ function renderRanking() {
 }
 
 async function refreshRanking() {
-  const data = await api.getRanking();
-  rankingEntries = data.entries;
-  renderRanking();
+  try {
+    const data = await api.getRanking();
+    rankingEntries = data.entries;
+    renderRanking();
+  } catch (err) {
+    showError(`Não foi possível carregar o ranking: ${err.message}`);
+  }
 }
 
 async function handleResetRanking() {
   if (!confirm('Tem certeza que deseja resetar o ranking?')) return;
-  await api.resetRanking();
+  const result = await callApi(() => api.resetRanking());
+  if (!result) return;
   rankingEntries = [];
   renderRanking();
 }
@@ -310,8 +408,11 @@ function renderBracket() {
 
 async function handlePlayersCountChange() {
   const parsed = Number.parseInt(els.playersCount.value, 10);
-  const data = await api.setPlayersCount(parsed);
-  applyResponse(data);
+  const result = await callApi(() => api.setPlayersCount(parsed));
+  if (!applyResponse(result)) {
+    els.playersCount.value = String(tournament.playersCount);
+    return;
+  }
   els.playersCount.value = String(tournament.playersCount);
 
   buildPlayersInputs();
@@ -325,15 +426,22 @@ async function handleShuffle() {
     return;
   }
 
-  try {
-    const data = await api.shufflePlayers();
-    applyResponse(data);
-    buildPlayersInputs();
-    renderBracket();
-    updateShuffleButtonState();
-  } catch (err) {
-    alert(err.message);
+  // O sorteio deve usar os nomes mais recentes: descarta os timers e envia já
+  // os nomes ainda pendentes antes de sortear.
+  const pending = [...pendingNames.entries()];
+  for (const timer of nameDebounceTimers.values()) clearTimeout(timer);
+  nameDebounceTimers.clear();
+  for (const [index, value] of pending) {
+    const saved = await callApi(() => api.setPlayerName(index, value));
+    if (!saved) return;
+    pendingNames.delete(index);
   }
+
+  const result = await callApi(() => api.shufflePlayers());
+  if (!applyResponse(result)) return;
+  buildPlayersInputs();
+  renderBracket();
+  updateShuffleButtonState();
 }
 
 async function handleReset() {
@@ -341,8 +449,9 @@ async function handleReset() {
     return;
   }
 
-  const data = await api.resetTournament();
-  applyResponse(data);
+  clearPendingEdits();
+  const result = await callApi(() => api.resetTournament());
+  if (!applyResponse(result)) return;
 
   els.tournamentName.value = tournament.tournamentName;
   els.playersCount.value = String(tournament.playersCount);
@@ -366,8 +475,10 @@ async function bootstrap() {
   els.shuffleBtn.addEventListener('click', handleShuffle);
   els.rankingResetBtn.addEventListener('click', handleResetRanking);
 
-  const data = await api.getTournament();
-  applyResponse(data);
+  els.tournamentName.maxLength = TOURNAMENT_NAME_MAX_LENGTH;
+
+  const result = await callApi(() => api.getTournament());
+  if (!applyResponse(result)) return;
 
   els.tournamentName.value = tournament.tournamentName;
   els.playersCount.value = String(tournament.playersCount);
