@@ -15,6 +15,14 @@ app.use('/api/tournament', tournamentsRouter);
 app.use('/api/ranking', rankingRouter);
 
 app.use((err, req, res, next) => {
+  // Erros de validação (status 4xx) chegam ao usuário com a mensagem original.
+  if (err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: err.message });
+  }
+  // JSON malformado no corpo da requisição.
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Requisição inválida.' });
+  }
   console.error(err);
   res.status(500).json({ error: 'Erro interno do servidor.' });
 });
