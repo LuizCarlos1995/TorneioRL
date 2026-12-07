@@ -26,4 +26,8 @@ if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir | Out
 & $NssmExe set $ServiceName AppRotateBytes 10485760
 & $NssmExe set $ServiceName AppExit Default Restart
 
+# Apaga logs rotacionados antigos antes de cada inicio do servico.
+$CleanupScript = Join-Path $ProjectDir "scripts\windows\cleanup-logs.ps1"
+& $NssmExe set $ServiceName AppEvents Start/Pre "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$CleanupScript`""
+
 Write-Host "Servico instalado com sucesso: $ServiceName"

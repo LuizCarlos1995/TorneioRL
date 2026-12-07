@@ -128,3 +128,21 @@ C:\tools\nssm\win64\nssm.exe stop LM-CampRL-Proxy
 ```
 
 Logs ficam em `backend/logs/` (backend) e `logs/` na raiz do projeto (proxy).
+
+### Rotação e limpeza de logs
+
+O NSSM rotaciona os logs (um arquivo novo a cada início do serviço ou a cada 10 MB), mas não apaga os antigos. Por isso os scripts de instalação configuram um *hook* (`AppEvents Start/Pre`) que roda `scripts/windows/cleanup-logs.ps1` antes de cada início do serviço. Ele apaga os logs rotacionados com mais de 30 dias, mantendo sempre os 5 mais recentes de cada tipo.
+
+Para ativar a limpeza em serviços **já instalados** (PowerShell como Administrador):
+
+```powershell
+Set-Location "E:\03 - PROJETOS PARA PRATICAR\Camp Rocket League"
+.\scripts\windows\enable-log-cleanup.ps1
+```
+
+Para rodar a limpeza manualmente (use `-WhatIf` para só simular):
+
+```powershell
+.\scripts\windows\cleanup-logs.ps1 -WhatIf
+.\scripts\windows\cleanup-logs.ps1 -KeepDays 15
+```
