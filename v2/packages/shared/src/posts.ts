@@ -4,8 +4,31 @@ import type { UserRef } from './tournaments';
 
 export const POST_MAX_LENGTH = 2000;
 
+/** Assuntos do feed, pensados para a comunidade de Rocket League. */
+export const POST_CATEGORIES = ['GENERAL', 'PLAY', 'LFG', 'TIP', 'SETUP'] as const;
+export type PostCategory = (typeof POST_CATEGORIES)[number];
+export const POST_CATEGORY_LABELS: Record<PostCategory, string> = {
+  GENERAL: 'Geral',
+  PLAY: 'Lance',
+  LFG: 'Procurando time',
+  TIP: 'Dica',
+  SETUP: 'Setup e carros',
+};
+export const POST_CATEGORY_HINTS: Record<PostCategory, string> = {
+  GENERAL: 'Qualquer assunto de Rocket League',
+  PLAY: 'Gol, defesa, aéreo ou jogada que merece replay',
+  LFG: 'Procurando dupla ou trio? Diga rank, modo e horário',
+  TIP: 'Mecânica, rotação, configuração de câmera...',
+  SETUP: 'Carro, decalque, controle, periféricos',
+};
+const categorySchema = z.enum(POST_CATEGORIES, { message: 'Assunto inválido.' });
+
+export const FEED_TABS = ['community', 'following'] as const;
+export type FeedTab = (typeof FEED_TABS)[number];
+
 export const createPostSchema = z
   .object({
+    category: categorySchema.default('GENERAL'),
     body: z
       .string()
       .trim()
@@ -37,6 +60,7 @@ export const createPostSchema = z
 export type CreatePostInput = z.input<typeof createPostSchema>;
 
 export const updatePostSchema = z.object({
+  category: categorySchema.optional(),
   body: z
     .string()
     .trim()
@@ -65,6 +89,7 @@ export interface VideoDto {
 export interface PostDto {
   id: string;
   type: PostType;
+  category: PostCategory;
   author: UserRef | null;
   body: string;
   images: ImageDto[];
@@ -72,7 +97,9 @@ export interface PostDto {
   tournament: { id: string; name: string } | null;
   createdAt: string;
   editedAt: string | null;
-  viewer: { canEdit: boolean; canDelete: boolean };
+  likeCount: number;
+  commentCount: number;
+  viewer: { canEdit: boolean; canDelete: boolean; liked: boolean };
 }
 
 export interface FeedPage {

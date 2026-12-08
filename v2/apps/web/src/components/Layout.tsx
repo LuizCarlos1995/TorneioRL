@@ -1,12 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, notificationsApi } from '../lib/api';
 import { useMe } from '../lib/auth';
 import { Avatar, Button, Spinner } from './ui';
 
 /** Páginas acessíveis mesmo com o cadastro incompleto. */
 const ONBOARDING_FREE = ['/bem-vindo', '/termos', '/privacidade'];
+
+/** Sininho com o número de notificações novas (consulta a cada 30 s e ao voltar para a aba). */
+function NotificationBell() {
+  const { data: me } = useMe();
+  const { pathname } = useLocation();
+  const { data } = useQuery({
+    queryKey: ['notifications', 'unread'],
+    queryFn: notificationsApi.unread,
+    enabled: !!me?.onboarded,
+    refetchInterval: 30_000,
+  });
+  const unread = pathname === '/notificacoes' ? 0 : (data?.unread ?? 0);
+  const label = unread > 0 ? `Notificações (${unread} novas)` : 'Notificações';
+  return (
+    <Link
+      to="/notificacoes"
+      aria-label={label}
+      title={label}
+      className="relative flex h-9 w-9 items-center justify-center rounded-full text-slate-300 hover:bg-slate-800 hover:text-white"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-5 w-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      </svg>
+      {unread > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-orange px-1 text-[10px] font-bold text-white">
+          {unread > 99 ? '99+' : unread}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 function UserMenu() {
   const { data: me } = useMe();
@@ -114,7 +153,10 @@ export function Layout() {
             </nav>
           </div>
           {isPending ? null : me ? (
-            <UserMenu />
+            <div className="flex items-center gap-1">
+              {me.onboarded && <NotificationBell />}
+              <UserMenu />
+            </div>
           ) : (
             <div className="flex items-center gap-2">
               <Link to="/entrar">
@@ -127,6 +169,25 @@ export function Layout() {
           )}
         </div>
       </header>
+
+      {/* No celular o menu principal vira uma faixa rolável abaixo do topo. */}
+      <nav
+        className="sticky top-14 z-10 flex gap-1 overflow-x-auto border-b border-slate-800 bg-slate-950/95 px-3 py-1.5 backdrop-blur [scrollbar-width:none] sm:hidden"
+        aria-label="Principal (celular)"
+      >
+        <NavLink to="/" end className={navLink}>
+          Início
+        </NavLink>
+        <NavLink to="/feed" className={navLink}>
+          Feed
+        </NavLink>
+        <NavLink to="/campeonatos" className={navLink}>
+          Campeonatos
+        </NavLink>
+        <NavLink to="/ranking" className={navLink}>
+          Ranking
+        </NavLink>
+      </nav>
 
       {me && me.onboarded && !me.emailVerified && <VerifyEmailBanner />}
 

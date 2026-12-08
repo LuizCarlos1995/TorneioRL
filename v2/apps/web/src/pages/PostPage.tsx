@@ -4,7 +4,7 @@ import { PostCard } from '../components/feed/PostCard';
 import { Spinner } from '../components/ui';
 import { ApiError, feedApi } from '../lib/api';
 
-/** Post individual (link para compartilhar; na Fase 5 recebe os comentários). */
+/** Post individual (link para compartilhar), já com os comentários abertos. */
 export function PostPage() {
   const { id = '' } = useParams();
   const { data, isPending, error } = useQuery({
@@ -23,7 +23,7 @@ export function PostPage() {
       ) : error || !data ? (
         <p className="py-12 text-center text-slate-400">Este post não existe ou foi apagado.</p>
       ) : (
-        <PostCard post={data} />
+        <PostCard post={data} showComments />
       )}
     </div>
   );

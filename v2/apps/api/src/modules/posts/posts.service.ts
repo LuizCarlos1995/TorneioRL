@@ -1,10 +1,12 @@
-import type { Prisma, TournamentEvent, User } from '@prisma/client';
+import type { PostCategory, Prisma, TournamentEvent, User } from '@prisma/client';
 import {
   createPostSchema,
   parseVideoUrl,
   updatePostSchema,
   type CreatePostInput,
   type FeedPage,
+  type FeedTab,
+  type LikeResponse,
   type PostDto,
   type UpdatePostInput,
 } from '@camprl/shared';
@@ -14,6 +16,7 @@ import { newId } from '../../lib/ids';
 import { can } from '../../lib/permissions';
 import { prisma } from '../../lib/prisma';
 import { storage } from '../../lib/storage';
+import { notify, notifyMentions, unnotify } from '../social/notifications.service';
 import { toUserRef } from '../tournaments/tournaments.serializers';
 import { fetchVideoInfo } from './oembed';
 
@@ -29,16 +32,17 @@ export const postInclude = {
 type FullPost = Prisma.PostGetPayload<{ include: typeof postInclude }>;
 
 /** Posts visíveis: não excluídos e de autores ativos (ou do sistema). */
-const visible: Prisma.PostWhereInput = {
+export const visiblePost: Prisma.PostWhereInput = {
   deletedAt: null,
   OR: [{ authorId: null }, { author: { status: 'ACTIVE' } }],
 };
 
-export function toPost(p: FullPost, viewer: Viewer): PostDto {
+export function toPost(p: FullPost, viewer: Viewer, liked = false): PostDto {
   const isAuthor = !!viewer && p.authorId === viewer.id;
   return {
     id: p.id,
     type: p.type,
+    category: p.category,
     author: p.author ? toUserRef(p.author) : null,
     body: p.body,
     images: p.images.map((i) => ({
@@ -60,7 +64,10 @@ export function toPost(p: FullPost, viewer: Viewer): PostDto {
     tournament: p.tournament,
     createdAt: p.createdAt.toISOString(),
     editedAt: p.editedAt?.toISOString() ?? null,
+    likeCount: p.likeCount,
+    commentCount: p.commentCount,
     viewer: {
+      liked,
       canEdit: isAuthor && p.type === 'USER',
       canDelete: (isAuthor && p.type === 'USER') || can(viewer, 'posts.moderate'),
     },
@@ -70,9 +77,19 @@ export function toPost(p: FullPost, viewer: Viewer): PostDto {
 const notFound = () => new AppError(404, 'Post não encontrado.', 'NOT_FOUND');
 
 export async function getPost(id: string, viewer: Viewer) {
-  const p = await prisma.post.findFirst({ where: { id, ...visible }, include: postInclude });
+  const p = await prisma.post.findFirst({ where: { id, ...visiblePost }, include: postInclude });
   if (!p) throw notFound();
-  return toPost(p, viewer);
+  return toPost(p, viewer, (await likedSet(viewer, [p.id])).has(p.id));
+}
+
+/** Quais destes posts o usuário curtiu (uma consulta para a página inteira). */
+async function likedSet(viewer: Viewer, postIds: string[]) {
+  if (!viewer || postIds.length === 0) return new Set<string>();
+  const likes = await prisma.postLike.findMany({
+    where: { userId: viewer.id, postId: { in: postIds } },
+    select: { postId: true },
+  });
+  return new Set(likes.map((l) => l.postId));
 }
 
 /**
@@ -85,12 +102,28 @@ export async function listPosts(opts: {
   cursor?: string;
   limit?: number;
   authorId?: string;
+  tab?: FeedTab;
+  category?: PostCategory;
 }): Promise<FeedPage> {
   const limit = Math.min(Math.max(opts.limit ?? 20, 1), 50);
+
+  // "Seguindo": posts de quem você segue e os seus.
+  let authorIds: string[] | undefined;
+  if (opts.tab === 'following') {
+    if (!opts.viewer) throw new AppError(401, 'Entre para ver quem você segue.', 'UNAUTHENTICATED');
+    const follows = await prisma.follow.findMany({
+      where: { followerId: opts.viewer.id },
+      select: { followingId: true },
+    });
+    authorIds = [opts.viewer.id, ...follows.map((f) => f.followingId)];
+  }
+
   const rows = await prisma.post.findMany({
     where: {
-      ...visible,
+      ...visiblePost,
       ...(opts.authorId ? { authorId: opts.authorId, type: 'USER' } : {}),
+      ...(authorIds ? { authorId: { in: authorIds } } : {}),
+      ...(opts.category ? { category: opts.category } : {}),
       ...(opts.cursor ? { id: { lt: opts.cursor } } : {}),
     },
     include: postInclude,
@@ -98,8 +131,12 @@ export async function listPosts(opts: {
     take: limit + 1,
   });
   const page = rows.slice(0, limit);
+  const liked = await likedSet(
+    opts.viewer,
+    page.map((p) => p.id),
+  );
   return {
-    posts: page.map((p) => toPost(p, opts.viewer)),
+    posts: page.map((p) => toPost(p, opts.viewer, liked.has(p.id))),
     nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
   };
 }
@@ -126,6 +163,7 @@ export async function createPost(user: Pick<User, 'id' | 'role'>, raw: CreatePos
       data: {
         id,
         authorId: user.id,
+        category: input.category,
         body: input.body,
         videoProvider: video?.provider ?? null,
         videoId: video?.externalId ?? null,
@@ -137,6 +175,7 @@ export async function createPost(user: Pick<User, 'id' | 'role'>, raw: CreatePos
     for (const [position, imageId] of input.imageIds.entries()) {
       await tx.postImage.update({ where: { id: imageId }, data: { postId: id, position } });
     }
+    await notifyMentions(tx, { actorId: user.id, text: input.body, postId: id });
   });
   return getPost(id, user);
 }
@@ -152,7 +191,7 @@ export async function updatePost(
   id: string,
   raw: UpdatePostInput,
 ) {
-  const { body } = updatePostSchema.parse(raw);
+  const { body, category } = updatePostSchema.parse(raw);
   const p = await loadOwnPost(user, id);
   if (p.authorId !== user.id || p.type !== 'USER') {
     throw new AppError(403, 'Você só pode editar os seus posts.', 'FORBIDDEN');
@@ -160,7 +199,14 @@ export async function updatePost(
   if (!body && p.images.length === 0 && !p.videoId) {
     throw new AppError(400, 'O post não pode ficar vazio.', 'VALIDATION_ERROR');
   }
-  await prisma.post.update({ where: { id }, data: { body, editedAt: new Date() } });
+  await prisma.$transaction(async (tx) => {
+    await tx.post.update({
+      where: { id },
+      data: { body, ...(category ? { category } : {}), editedAt: new Date() },
+    });
+    // Só quem foi mencionado agora é avisado (não repete para quem já estava no texto).
+    await notifyMentions(tx, { actorId: user.id, text: body, previousText: p.body, postId: id });
+  });
   return getPost(id, user);
 }
 
@@ -185,6 +231,92 @@ export async function deletePost(user: Pick<User, 'id' | 'role'>, id: string) {
       metadata: { authorId: p.authorId },
     });
   }
+}
+
+// ─────────── Curtidas ───────────
+
+async function loadVisiblePost(id: string) {
+  const p = await prisma.post.findFirst({
+    where: { id, ...visiblePost },
+    select: { id: true, authorId: true },
+  });
+  if (!p) throw notFound();
+  return p;
+}
+
+/**
+ * Trava a linha do post até o fim da transação. Sem isso, duas curtidas ao
+ * mesmo tempo entram em deadlock no MySQL (a chave estrangeira da curtida pega
+ * um lock compartilhado no post e as duas tentam atualizar o contador).
+ */
+export async function lockPost(tx: Tx, postId: string) {
+  await tx.$queryRaw`SELECT id FROM posts WHERE id = ${postId} FOR UPDATE`;
+}
+
+/** Curtir é idempotente: curtir de novo não duplica nem conta duas vezes. */
+export async function likePost(user: Pick<User, 'id'>, postId: string): Promise<LikeResponse> {
+  const post = await loadVisiblePost(postId);
+  return prisma.$transaction(async (tx) => {
+    await lockPost(tx, postId);
+    const { count } = await tx.postLike.createMany({
+      data: [{ postId, userId: user.id }],
+      skipDuplicates: true,
+    });
+    if (count > 0) {
+      await tx.post.update({ where: { id: postId }, data: { likeCount: { increment: 1 } } });
+      await notify(tx, { recipientId: post.authorId, actorId: user.id, type: 'POST_LIKE', postId });
+    }
+    const { likeCount } = await tx.post.findUniqueOrThrow({
+      where: { id: postId },
+      select: { likeCount: true },
+    });
+    return { liked: true, likeCount };
+  });
+}
+
+export async function unlikePost(user: Pick<User, 'id'>, postId: string): Promise<LikeResponse> {
+  const post = await loadVisiblePost(postId);
+  return prisma.$transaction(async (tx) => {
+    await lockPost(tx, postId);
+    const { count } = await tx.postLike.deleteMany({ where: { postId, userId: user.id } });
+    if (count > 0) {
+      await tx.post.update({ where: { id: postId }, data: { likeCount: { decrement: 1 } } });
+      await unnotify(tx, {
+        recipientId: post.authorId,
+        actorId: user.id,
+        type: 'POST_LIKE',
+        postId,
+      });
+    }
+    const { likeCount } = await tx.post.findUniqueOrThrow({
+      where: { id: postId },
+      select: { likeCount: true },
+    });
+    return { liked: false, likeCount };
+  });
+}
+
+/**
+ * Recalcula os contadores a partir das tabelas. Usado quando muitas linhas
+ * somem de uma vez (exclusão de conta), em vez de decrementar uma a uma.
+ */
+export async function recountPosts(postIds: string[]) {
+  for (const id of new Set(postIds)) {
+    const [likeCount, commentCount] = await Promise.all([
+      prisma.postLike.count({ where: { postId: id } }),
+      prisma.comment.count({ where: { postId: id, deletedAt: null } }),
+    ]);
+    await prisma.post.updateMany({ where: { id }, data: { likeCount, commentCount } });
+  }
+}
+
+/** Posts cujos contadores mudam se o usuário sair: os que ele curtiu ou comentou. */
+export async function postsTouchedBy(userId: string) {
+  const [likes, comments] = await Promise.all([
+    prisma.postLike.findMany({ where: { userId }, select: { postId: true } }),
+    prisma.comment.findMany({ where: { authorId: userId }, select: { postId: true } }),
+  ]);
+  return [...likes, ...comments].map((r) => r.postId);
 }
 
 // ─────────── Posts automáticos dos campeonatos ───────────

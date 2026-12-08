@@ -4,15 +4,28 @@ import {
   IMAGE_ACCEPT,
   IMAGE_MAX_BYTES,
   MAX_IMAGES_PER_POST,
+  POST_CATEGORIES,
+  POST_CATEGORY_HINTS,
+  POST_CATEGORY_LABELS,
   POST_MAX_LENGTH,
   VIDEO_PROVIDER_LABELS,
   createPostSchema,
   parseVideoUrl,
+  type PostCategory,
 } from '@camprl/shared';
 import { feedApi } from '../../lib/api';
 import { useMe } from '../../lib/auth';
 import { errorInfo, validate } from '../../lib/forms';
+import { CATEGORY_ICONS } from '../social';
 import { Avatar, Button } from '../ui';
+
+const PLACEHOLDERS: Record<PostCategory, string> = {
+  GENERAL: 'Mandou um aéreo absurdo? Conta pra galera...',
+  PLAY: 'Conta o lance e cole o link do clipe 🎬',
+  LFG: 'Ex.: Diamante 2 procurando dupla pra 2v2 à noite, jogo de goleiro. Steam.',
+  TIP: 'Compartilhe uma dica: rotação, mecânica, câmera...',
+  SETUP: 'Mostra o carro, o decalque ou o setup 🚗',
+};
 
 interface Pending {
   key: string;
@@ -26,6 +39,7 @@ export function Composer() {
   const qc = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
   const [body, setBody] = useState('');
+  const [category, setCategory] = useState<PostCategory>('GENERAL');
   const [images, setImages] = useState<Pending[]>([]);
   const [showVideo, setShowVideo] = useState(false);
   const [videoUrl, setVideoUrl] = useState('');
@@ -74,6 +88,7 @@ export function Composer() {
     e.preventDefault();
     setError('');
     const payload = {
+      category,
       body,
       imageIds: images.flatMap((i) => (i.id ? [i.id] : [])),
       videoUrl: showVideo && videoUrl.trim() ? videoUrl.trim() : null,
@@ -88,6 +103,7 @@ export function Composer() {
       await feedApi.create(payload);
       images.forEach((i) => URL.revokeObjectURL(i.preview));
       setBody('');
+      setCategory('GENERAL');
       setImages([]);
       setVideoUrl('');
       setShowVideo(false);
@@ -108,12 +124,31 @@ export function Composer() {
       <div className="flex gap-3">
         <Avatar url={me.profile.avatarUrl} name={me.profile.gamertag} size={40} />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div role="radiogroup" aria-label="Assunto do post" className="flex flex-wrap gap-1.5">
+            {POST_CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={category === c}
+                title={POST_CATEGORY_HINTS[c]}
+                onClick={() => setCategory(c)}
+                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                  category === c
+                    ? 'border-brand-blue bg-brand-blue/20 text-white'
+                    : 'border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                }`}
+              >
+                <span aria-hidden="true">{CATEGORY_ICONS[c]}</span> {POST_CATEGORY_LABELS[c]}
+              </button>
+            ))}
+          </div>
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             maxLength={POST_MAX_LENGTH}
             rows={3}
-            placeholder="Mandou um aéreo absurdo? Conta pra galera..."
+            placeholder={PLACEHOLDERS[category]}
             aria-label="Texto do post"
             className="w-full resize-y rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 placeholder:text-slate-500 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/40"
           />
