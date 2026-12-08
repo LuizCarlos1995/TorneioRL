@@ -1,7 +1,7 @@
 import { Router, type Request } from 'express';
 import { FEED_TABS, POST_CATEGORIES, type FeedTab, type PostCategory } from '@camprl/shared';
 import { asyncHandler, authOf } from '../../lib/http';
-import { requireOnboarded } from '../../middlewares/auth';
+import { requireOnboarded, requireParticipant } from '../../middlewares/auth';
 import { userRateLimit } from '../../middlewares/security';
 import { createComment, listComments } from '../social/comments.service';
 import {
@@ -59,7 +59,7 @@ postsRouter.get(
 
 postsRouter.post(
   '/',
-  requireOnboarded,
+  requireParticipant,
   userRateLimit({
     limit: 10,
     windowMinutes: 10,
@@ -72,7 +72,7 @@ postsRouter.post(
 
 postsRouter.patch(
   '/:id',
-  requireOnboarded,
+  requireParticipant,
   asyncHandler(async (req, res) => {
     res.json(await updatePost(authOf(req).user, String(req.params.id), req.body));
   }),
@@ -89,7 +89,7 @@ postsRouter.delete(
 
 postsRouter.post(
   '/:id/like',
-  requireOnboarded,
+  requireParticipant,
   likeLimit,
   asyncHandler(async (req, res) => {
     res.json(await likePost(authOf(req).user, String(req.params.id)));
@@ -98,7 +98,7 @@ postsRouter.post(
 
 postsRouter.delete(
   '/:id/like',
-  requireOnboarded,
+  requireParticipant,
   likeLimit,
   asyncHandler(async (req, res) => {
     res.json(await unlikePost(authOf(req).user, String(req.params.id)));
@@ -114,7 +114,7 @@ postsRouter.get(
 
 postsRouter.post(
   '/:id/comments',
-  requireOnboarded,
+  requireParticipant,
   commentLimit,
   asyncHandler(async (req, res) => {
     res.status(201).json(await createComment(authOf(req).user, String(req.params.id), req.body));

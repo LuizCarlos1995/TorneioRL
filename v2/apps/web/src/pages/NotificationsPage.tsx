@@ -13,12 +13,23 @@ const ICONS: Record<NotificationDto['type'], string> = {
   COMMENT_REPLY: '↩️',
   FOLLOW: '➕',
   MENTION: '@',
+  CONTENT_REMOVED: '🛡️',
+  REPORT_RESOLVED: '🛡️',
 };
 
 function describe(n: NotificationDto): { text: ReactNode; quote: string | null; href: string } {
-  const who = n.actor.displayName ?? n.actor.gamertag;
+  // Avisos da moderação não têm autor visível.
+  if (!n.actor) {
+    return {
+      text: <strong className="text-white">Moderação do Camp RL</strong>,
+      quote: n.message,
+      href: n.post ? `/p/${n.post.id}` : '/termos',
+    };
+  }
+  const actor = n.actor;
+  const who = actor.displayName ?? actor.gamertag;
   const name = <strong className="text-white">{who}</strong>;
-  const postHref = n.post ? `/p/${n.post.id}` : `/u/${n.actor.gamertag}`;
+  const postHref = n.post ? `/p/${n.post.id}` : `/u/${actor.gamertag}`;
   const commentHref = n.comment ? `${postHref}#c-${n.comment.id}` : postHref;
   switch (n.type) {
     case 'POST_LIKE':
@@ -39,7 +50,7 @@ function describe(n: NotificationDto): { text: ReactNode; quote: string | null; 
       return {
         text: <>{name} começou a seguir você</>,
         quote: null,
-        href: `/u/${n.actor.gamertag}`,
+        href: `/u/${actor.gamertag}`,
       };
     case 'MENTION':
       return {
@@ -51,6 +62,10 @@ function describe(n: NotificationDto): { text: ReactNode; quote: string | null; 
         quote: n.comment?.excerpt ?? n.post?.excerpt ?? null,
         href: commentHref,
       };
+    case 'CONTENT_REMOVED':
+    case 'REPORT_RESOLVED':
+      // Normalmente sem autor (tratado acima); por garantia, mostra só a mensagem.
+      return { text: <>Moderação do Camp RL</>, quote: n.message, href: postHref };
   }
 }
 
@@ -102,7 +117,13 @@ export function NotificationsPage() {
                   }`}
                 >
                   <div className="relative shrink-0">
-                    <Avatar url={n.actor.avatarUrl} name={n.actor.gamertag} size={40} />
+                    {n.actor ? (
+                      <Avatar url={n.actor.avatarUrl} name={n.actor.gamertag} size={40} />
+                    ) : (
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-800 text-lg">
+                        🛡️
+                      </span>
+                    )}
                     <span
                       aria-hidden="true"
                       className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-brand-blue ring-2 ring-slate-950"
@@ -115,7 +136,12 @@ export function NotificationsPage() {
                       {text}
                       <span className="text-slate-500"> · {timeAgo(n.createdAt)}</span>
                     </p>
-                    {quote && <p className="mt-0.5 truncate text-slate-500">“{quote}”</p>}
+                    {quote &&
+                      (n.actor ? (
+                        <p className="mt-0.5 truncate text-slate-500">“{quote}”</p>
+                      ) : (
+                        <p className="mt-0.5 text-slate-300">{quote}</p>
+                      ))}
                   </div>
                   {!n.read && (
                     <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-brand-blue">

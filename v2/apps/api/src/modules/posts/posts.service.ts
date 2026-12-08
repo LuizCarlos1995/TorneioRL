@@ -10,7 +10,9 @@ import {
   type PostDto,
   type UpdatePostInput,
 } from '@camprl/shared';
+import { assertLinkLimit, duplicateError } from '../../lib/antispam';
 import { audit } from '../../lib/audit';
+import { hiddenUserIds, isBlockedBetween } from '../../lib/blocks';
 import { AppError } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { can } from '../../lib/permissions';
@@ -34,6 +36,8 @@ type FullPost = Prisma.PostGetPayload<{ include: typeof postInclude }>;
 /** Posts visíveis: não excluídos e de autores ativos (ou do sistema). */
 export const visiblePost: Prisma.PostWhereInput = {
   deletedAt: null,
+  // Escondido por denúncias: só volta se a moderação mantiver.
+  hiddenAt: null,
   OR: [{ authorId: null }, { author: { status: 'ACTIVE' } }],
 };
 
@@ -78,7 +82,7 @@ const notFound = () => new AppError(404, 'Post não encontrado.', 'NOT_FOUND');
 
 export async function getPost(id: string, viewer: Viewer) {
   const p = await prisma.post.findFirst({ where: { id, ...visiblePost }, include: postInclude });
-  if (!p) throw notFound();
+  if (!p || (await isBlockedBetween(viewer?.id, p.authorId))) throw notFound();
   return toPost(p, viewer, (await likedSet(viewer, [p.id])).has(p.id));
 }
 
@@ -118,9 +122,14 @@ export async function listPosts(opts: {
     authorIds = [opts.viewer.id, ...follows.map((f) => f.followingId)];
   }
 
+  // Quem bloqueou ou foi bloqueado some do feed (posts do sistema, sem autor, ficam).
+  const hidden = await hiddenUserIds(opts.viewer?.id);
   const rows = await prisma.post.findMany({
     where: {
       ...visiblePost,
+      ...(hidden.length
+        ? { AND: [{ OR: [{ authorId: null }, { authorId: { notIn: hidden } }] }] }
+        : {}),
       ...(opts.authorId ? { authorId: opts.authorId, type: 'USER' } : {}),
       ...(authorIds ? { authorId: { in: authorIds } } : {}),
       ...(opts.category ? { category: opts.category } : {}),
@@ -141,8 +150,23 @@ export async function listPosts(opts: {
   };
 }
 
-export async function createPost(user: Pick<User, 'id' | 'role'>, raw: CreatePostInput) {
+type Poster = Pick<User, 'id' | 'role' | 'createdAt'>;
+
+export async function createPost(user: Poster, raw: CreatePostInput) {
   const input = createPostSchema.parse(raw);
+  assertLinkLimit(user, input.body, { max: 5, newAccountMax: 1 });
+  if (input.body) {
+    const recent = await prisma.post.findFirst({
+      where: {
+        authorId: user.id,
+        body: input.body,
+        deletedAt: null,
+        createdAt: { gt: new Date(Date.now() - 10 * 60 * 1000) },
+      },
+      select: { id: true },
+    });
+    if (recent) throw duplicateError();
+  }
 
   // Só imagens enviadas por este usuário e ainda não usadas em outro post.
   const images = input.imageIds.length
@@ -186,12 +210,9 @@ async function loadOwnPost(user: Pick<User, 'id' | 'role'>, id: string) {
   return p;
 }
 
-export async function updatePost(
-  user: Pick<User, 'id' | 'role'>,
-  id: string,
-  raw: UpdatePostInput,
-) {
+export async function updatePost(user: Poster, id: string, raw: UpdatePostInput) {
   const { body, category } = updatePostSchema.parse(raw);
+  assertLinkLimit(user, body, { max: 5, newAccountMax: 1 });
   const p = await loadOwnPost(user, id);
   if (p.authorId !== user.id || p.type !== 'USER') {
     throw new AppError(403, 'Você só pode editar os seus posts.', 'FORBIDDEN');
@@ -235,12 +256,12 @@ export async function deletePost(user: Pick<User, 'id' | 'role'>, id: string) {
 
 // ─────────── Curtidas ───────────
 
-async function loadVisiblePost(id: string) {
+async function loadVisiblePost(id: string, viewerId: string) {
   const p = await prisma.post.findFirst({
     where: { id, ...visiblePost },
     select: { id: true, authorId: true },
   });
-  if (!p) throw notFound();
+  if (!p || (await isBlockedBetween(viewerId, p.authorId))) throw notFound();
   return p;
 }
 
@@ -255,7 +276,7 @@ export async function lockPost(tx: Tx, postId: string) {
 
 /** Curtir é idempotente: curtir de novo não duplica nem conta duas vezes. */
 export async function likePost(user: Pick<User, 'id'>, postId: string): Promise<LikeResponse> {
-  const post = await loadVisiblePost(postId);
+  const post = await loadVisiblePost(postId, user.id);
   return prisma.$transaction(async (tx) => {
     await lockPost(tx, postId);
     const { count } = await tx.postLike.createMany({
@@ -275,7 +296,7 @@ export async function likePost(user: Pick<User, 'id'>, postId: string): Promise<
 }
 
 export async function unlikePost(user: Pick<User, 'id'>, postId: string): Promise<LikeResponse> {
-  const post = await loadVisiblePost(postId);
+  const post = await loadVisiblePost(postId, user.id);
   return prisma.$transaction(async (tx) => {
     await lockPost(tx, postId);
     const { count } = await tx.postLike.deleteMany({ where: { postId, userId: user.id } });

@@ -1,7 +1,9 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { GuestOnly, Layout, RequireAuth } from './components/Layout';
+import { AdminAuditPage } from './pages/admin/AdminAuditPage';
 import { AdminSeasonsPage } from './pages/admin/AdminSeasonsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { ModerationPage } from './pages/admin/ModerationPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { OnboardingPage } from './pages/auth/OnboardingPage';
@@ -79,6 +81,22 @@ export function App() {
           <Route path="/u/:gamertag" element={<ProfilePage />} />
           <Route path="/u/:gamertag/seguidores" element={<FollowListPage kind="followers" />} />
           <Route path="/u/:gamertag/seguindo" element={<FollowListPage kind="following" />} />
+          <Route
+            path="/moderacao"
+            element={
+              <RequireAuth>
+                <ModerationPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/admin/auditoria"
+            element={
+              <RequireAuth admin>
+                <AdminAuditPage />
+              </RequireAuth>
+            }
+          />
           <Route
             path="/notificacoes"
             element={

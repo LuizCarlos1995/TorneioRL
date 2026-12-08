@@ -9,6 +9,7 @@ import { verifyOrigin } from './middlewares/security';
 import { adminRouter } from './modules/admin/admin.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { moderationRouter, reportsRouter } from './modules/moderation/moderation.routes';
 import { mediaFiles, mediaRouter } from './modules/posts/media.routes';
 import { postsRouter } from './modules/posts/posts.routes';
 import { rankingRouter, seasonsRouter } from './modules/seasons/seasons.routes';
@@ -56,6 +57,8 @@ export function createApp() {
   app.use('/api/media', mediaRouter);
   app.use('/api/comments', commentsRouter);
   app.use('/api/notifications', notificationsRouter);
+  app.use('/api/reports', reportsRouter);
+  app.use('/api/moderation', moderationRouter);
 
   app.use('/api', notFoundHandler);
   app.use(errorHandler);

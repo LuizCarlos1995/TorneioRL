@@ -16,6 +16,7 @@ import { feedApi } from '../../lib/api';
 import { useMe } from '../../lib/auth';
 import { errorInfo } from '../../lib/forms';
 import { timeAgo } from '../../lib/time';
+import { ReportButton } from '../moderation';
 import { CategoryChip, RichText } from '../social';
 import { Avatar, Button } from '../ui';
 import { Comments } from './Comments';
@@ -159,6 +160,8 @@ export function PostCard({
     setCommentCount(post.commentCount);
   }
   const like = useLike(post);
+  const { data: me } = useMe();
+  const isOwn = !!me && !!post.author && post.author.id === me.id;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -232,8 +235,15 @@ export function PostCard({
             )
           )}
         </div>
-        {(post.viewer.canEdit || post.viewer.canDelete) && !editing && (
+        {!editing && (
           <div className="flex gap-1">
+            {!isOwn && (
+              <ReportButton
+                targetType="POST"
+                targetId={post.id}
+                className="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+              />
+            )}
             {post.viewer.canEdit && (
               <button
                 className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"

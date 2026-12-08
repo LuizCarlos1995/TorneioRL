@@ -11,6 +11,12 @@ const ACTIONS = {
   'admin.users.list': 'ADMIN',
   'admin.users.changeRole': 'ADMIN',
   'posts.moderate': 'MODERATOR',
+  /** Fila de denúncias e suspensão temporária de membros. */
+  'moderation.queue': 'MODERATOR',
+  'users.suspend': 'MODERATOR',
+  /** Banimento definitivo e leitura da auditoria. */
+  'users.ban': 'ADMIN',
+  'audit.view': 'ADMIN',
   'seasons.manage': 'ADMIN',
   'tournaments.create': 'MODERATOR',
   /** Gerenciar campeonatos de outros organizadores. */

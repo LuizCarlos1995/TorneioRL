@@ -5,7 +5,7 @@ import { hashPassword, verifyPassword } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { asyncHandler, authOf } from '../../lib/http';
 import { prisma } from '../../lib/prisma';
-import { requireAuth, requireOnboarded } from '../../middlewares/auth';
+import { requireAuth, requireOnboarded, requireParticipant } from '../../middlewares/auth';
 import { authRateLimit } from '../../middlewares/security';
 import {
   assertGamertagAvailable,
@@ -28,6 +28,7 @@ import {
   listFollows,
   unfollow,
 } from '../social/follows.service';
+import { block, listBlocked, unblock } from '../social/blocks.service';
 import { followRateLimit, suggestionsHandler } from '../social/social.routes';
 import { toMe } from './users.serializers';
 
@@ -52,7 +53,7 @@ usersRouter.get(
 
 usersRouter.post(
   '/:gamertag/follow',
-  requireOnboarded,
+  requireParticipant,
   followRateLimit,
   asyncHandler(async (req, res) => {
     res.json(await follow(authOf(req).user, String(req.params.gamertag)));
@@ -65,6 +66,24 @@ usersRouter.delete(
   followRateLimit,
   asyncHandler(async (req, res) => {
     res.json(await unfollow(authOf(req).user, String(req.params.gamertag)));
+  }),
+);
+
+usersRouter.post(
+  '/:gamertag/block',
+  requireOnboarded,
+  followRateLimit,
+  asyncHandler(async (req, res) => {
+    res.json(await block(authOf(req).user, String(req.params.gamertag)));
+  }),
+);
+
+usersRouter.delete(
+  '/:gamertag/block',
+  requireOnboarded,
+  followRateLimit,
+  asyncHandler(async (req, res) => {
+    res.json(await unblock(authOf(req).user, String(req.params.gamertag)));
   }),
 );
 
@@ -82,9 +101,17 @@ export const meRouter = Router();
 
 meRouter.get('/suggestions', ...suggestionsHandler);
 
+meRouter.get(
+  '/blocks',
+  requireOnboarded,
+  asyncHandler(async (req, res) => {
+    res.json({ users: await listBlocked(authOf(req).user.id) });
+  }),
+);
+
 meRouter.patch(
   '/profile',
-  requireOnboarded,
+  requireParticipant,
   asyncHandler(async (req, res) => {
     const { user } = authOf(req);
     const input = updateProfileSchema.parse(req.body);
@@ -139,7 +166,7 @@ meRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const { user } = authOf(req);
-    const [sessions, providers, posts, comments, likes, following] = await Promise.all([
+    const [sessions, providers, posts, comments, likes, following, blocks] = await Promise.all([
       prisma.session.findMany({
         where: { userId: user.id },
         select: { createdAt: true, lastSeenAt: true, expiresAt: true, userAgent: true, ip: true },
@@ -161,6 +188,10 @@ meRouter.get(
         where: { followerId: user.id },
         select: { following: { select: { profile: { select: { gamertag: true } } } } },
       }),
+      prisma.block.findMany({
+        where: { blockerId: user.id },
+        select: { blocked: { select: { profile: { select: { gamertag: true } } } } },
+      }),
     ]);
 
     const data = {
@@ -180,6 +211,7 @@ meRouter.get(
       comentarios: comments,
       curtidas: likes,
       seguindo: following.map((f) => f.following.profile?.gamertag ?? null),
+      bloqueados: blocks.map((b) => b.blocked.profile?.gamertag ?? null),
     };
 
     res.setHeader('Content-Disposition', 'attachment; filename="meus-dados-camp-rl.json"');

@@ -1,6 +1,13 @@
 import {
   healthResponseSchema,
   type AdminUserRow,
+  type AuditPage,
+  type BlockedUser,
+  type CreateReportInput,
+  type ModerationQueue,
+  type ReportTarget,
+  type ResolveReportsInput,
+  type SanctionInput,
   type AuthProvidersResponse,
   type ChangePasswordInput,
   type CommentDto,
@@ -198,6 +205,26 @@ export const socialApi = {
   follows: (gamertag: string, kind: 'followers' | 'following', cursor?: string | null) =>
     request<UserListPage>(`${user(gamertag)}/${kind}${cursorQuery(cursor)}`),
   suggestions: () => request<Suggestion[]>('/me/suggestions'),
+  block: (gamertag: string, blocked: boolean) =>
+    request<{ blocked: boolean }>(`${user(gamertag)}/block`, json(blocked ? 'POST' : 'DELETE')),
+  blocked: () => request<{ users: BlockedUser[] }>('/me/blocks'),
+  report: (input: CreateReportInput) =>
+    request<{ message: string }>('/reports', json('POST', input)),
+};
+
+/** Painel da moderação (moderadores e admins). */
+export const moderationApi = {
+  queue: (status: 'abertas' | 'resolvidas') =>
+    request<ModerationQueue>(`/moderation/queue?status=${status}`),
+  openCount: () => request<{ open: number }>('/moderation/queue/count'),
+  resolve: (type: ReportTarget, id: string, input: ResolveReportsInput) =>
+    request<void>(`/moderation/${type.toLowerCase()}/${id}/resolve`, json('POST', input)),
+  sanction: (userId: string, input: SanctionInput) =>
+    request<{ id: string; status: 'ACTIVE' | 'BANNED'; suspendedUntil: string | null }>(
+      `/moderation/users/${userId}/sanction`,
+      json('POST', input),
+    ),
+  audit: (cursor?: string | null) => request<AuditPage>(`/moderation/audit${cursorQuery(cursor)}`),
 };
 
 /** Notificações do usuário logado. */
