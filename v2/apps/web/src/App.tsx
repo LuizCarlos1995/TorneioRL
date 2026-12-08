@@ -8,9 +8,11 @@ import { OnboardingPage } from './pages/auth/OnboardingPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
 import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
+import { FeedPage } from './pages/FeedPage';
 import { HomePage } from './pages/HomePage';
 import { PrivacyPage, TermsPage } from './pages/LegalPages';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { PostPage } from './pages/PostPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
 import { RankingPage } from './pages/RankingPage';
 import { SettingsPage } from './pages/profile/SettingsPage';
@@ -19,7 +21,7 @@ import { CreateTournamentPage } from './pages/tournaments/CreateTournamentPage';
 import { TournamentPage } from './pages/tournaments/TournamentPage';
 import { TournamentsPage } from './pages/tournaments/TournamentsPage';
 
-// Novas áreas de cada fase entram aqui: /feed (Fase 4)...
+// Novas áreas de cada fase entram aqui (ex.: notificações na Fase 5).
 export function App() {
   return (
     <BrowserRouter>
@@ -58,6 +60,8 @@ export function App() {
             }
           />
 
+          <Route path="/feed" element={<FeedPage />} />
+          <Route path="/p/:id" element={<PostPage />} />
           <Route path="/campeonatos" element={<TournamentsPage />} />
           <Route
             path="/campeonatos/novo"

@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { AppError } from '../lib/errors';
 import { logger } from '../lib/logger';
@@ -22,6 +23,17 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
         // A primeira mensagem específica (ex.: "A senha precisa ter pelo menos 8 caracteres.").
         message: err.issues[0]?.message ?? 'Dados inválidos.',
         fields: err.flatten().fieldErrors,
+      },
+    });
+    return;
+  }
+
+  if (err instanceof MulterError) {
+    const tooBig = err.code === 'LIMIT_FILE_SIZE';
+    res.status(tooBig ? 413 : 400).json({
+      error: {
+        code: tooBig ? 'FILE_TOO_LARGE' : 'UPLOAD_ERROR',
+        message: tooBig ? 'Imagem muito grande (máximo de 8 MB).' : 'Envie uma imagem por vez.',
       },
     });
     return;

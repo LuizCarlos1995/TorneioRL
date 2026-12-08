@@ -2,4 +2,6 @@
 export * from './bracket';
 export * from './health';
 export * from './identity';
+export * from './media';
+export * from './posts';
 export * from './tournaments';

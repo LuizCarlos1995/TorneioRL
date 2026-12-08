@@ -14,6 +14,8 @@ const envSchema = z.object({
   /** Login com Discord: opcional. Sem as duas variáveis, o botão some e a rota responde 503. */
   DISCORD_CLIENT_ID: z.string().min(1).optional(),
   DISCORD_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Pasta das imagens enviadas (armazenamento local até migrar para o Cloudflare R2). */
+  UPLOAD_DIR: z.string().min(1).default('uploads'),
 });
 
 const parsed = envSchema.safeParse(process.env);

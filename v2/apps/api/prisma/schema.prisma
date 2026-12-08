@@ -1,7 +1,8 @@
 // Schema do banco da v2. Os modelos entram fase a fase:
 //   Fase 2: users, profiles, sessions, roles
 //   Fase 3: seasons, tournaments, teams, team_members, matches, ranking_awards
-//   Fase 4+: posts, post_media, comments, reactions, follows, notifications, reports, audit_log
+//   Fase 4: posts, post_images
+//   Fase 5+: comments, reactions, follows, notifications, reports
 
 generator client {
   provider = "prisma-client-js"
@@ -71,6 +72,8 @@ model User {
   organizedTournaments Tournament[]
   teamMemberships      TeamMember[]
   rankingAwards        RankingAward[]
+  posts                Post[]         @relation("PostAuthor")
+  postImages           PostImage[]
 
   @@map("users")
 }
@@ -195,6 +198,7 @@ model Tournament {
   teams   Team[]
   matches Match[]
   awards  RankingAward[]
+  posts   Post[]
 
   @@index([status, createdAt])
   @@index([organizerId])
@@ -285,6 +289,76 @@ model RankingAward {
   @@index([tournamentId])
   @@index([userId])
   @@map("ranking_awards")
+}
+
+// ───────────────────────────── Feed (Fase 4) ─────────────────────────────
+
+enum PostType {
+  USER
+  TOURNAMENT // gerado automaticamente pelos campeonatos
+}
+
+enum TournamentEvent {
+  CREATED
+  STARTED
+  FINISHED
+}
+
+enum VideoProvider {
+  YOUTUBE
+  TWITCH_CLIP
+  TWITCH_VOD
+  STREAMABLE
+}
+
+model Post {
+  id              String           @id @db.Char(26) // ULID: a ordem do id é a ordem cronológica (cursor do feed)
+  type            PostType         @default(USER)
+  /// Excluir a conta apaga os posts (LGPD)
+  authorId        String?          @map("author_id") @db.Char(26)
+  author          User?            @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  body            String           @default("") @db.VarChar(2000)
+  /// Vídeo incorporado: só provedor + id (validados por regra fixa), nunca HTML de terceiros
+  videoProvider   VideoProvider?   @map("video_provider")
+  videoId         String?          @map("video_id") @db.VarChar(100)
+  videoUrl        String?          @map("video_url") @db.VarChar(255)
+  videoTitle      String?          @map("video_title") @db.VarChar(200)
+  videoThumbnail  String?          @map("video_thumbnail") @db.VarChar(500)
+  tournamentId    String?          @map("tournament_id") @db.Char(26)
+  tournament      Tournament?      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  tournamentEvent TournamentEvent? @map("tournament_event")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  editedAt        DateTime?        @map("edited_at")
+  /// Exclusão lógica: o conteúdo some do feed mas fica para a moderação (Fase 6)
+  deletedAt       DateTime?        @map("deleted_at")
+  deletedById     String?          @map("deleted_by_id") @db.Char(26)
+
+  images PostImage[]
+
+  @@unique([tournamentId, tournamentEvent])
+  @@index([deletedAt, id])
+  @@index([authorId, id])
+  @@map("posts")
+}
+
+/// Imagem enviada (convertida para WebP, sem metadados). Fica sem post até ser anexada.
+model PostImage {
+  id         String   @id @db.Char(26)
+  uploaderId String   @map("uploader_id") @db.Char(26)
+  uploader   User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  postId     String?  @map("post_id") @db.Char(26)
+  post       Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  storageKey String   @unique @map("storage_key") @db.VarChar(100)
+  width      Int      @db.SmallInt
+  height     Int      @db.SmallInt
+  bytes      Int
+  position   Int      @default(0) @db.TinyInt
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([postId])
+  @@index([uploaderId, postId])
+  @@map("post_images")
 }
 
 // ───────────────────────────── Transversal ─────────────────────────────

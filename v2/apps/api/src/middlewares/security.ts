@@ -42,3 +42,18 @@ export function authRateLimit(options: { limit?: number; onlyFailures?: boolean 
       ),
   });
 }
+
+/**
+ * Limita ações de usuário logado (postar, enviar imagem) por conta, não por IP.
+ * Use depois de requireAuth/requireOnboarded.
+ */
+export function userRateLimit(options: { limit: number; windowMinutes: number; message: string }) {
+  return rateLimit({
+    windowMs: options.windowMinutes * 60 * 1000,
+    limit: options.limit,
+    keyGenerator: (req) => req.auth?.user.id ?? req.ip ?? 'anon',
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, _res, next) => next(new AppError(429, options.message, 'RATE_LIMITED')),
+  });
+}

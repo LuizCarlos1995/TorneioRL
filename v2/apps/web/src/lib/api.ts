@@ -3,10 +3,14 @@ import {
   type AdminUserRow,
   type AuthProvidersResponse,
   type ChangePasswordInput,
+  type CreatePostInput,
   type CreateSeasonInput,
   type CreateTournamentInput,
   type DeleteAccountInput,
+  type FeedPage,
   type HealthResponse,
+  type ImageDto,
+  type PostDto,
   type LoginInput,
   type MatchScoreInput,
   type MeResponse,
@@ -47,7 +51,11 @@ async function request<T>(path: string, init?: RequestInit & { allow503?: boolea
   try {
     res = await fetch(`/api${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
+      // FormData (upload) define o próprio Content-Type com o boundary.
+      headers:
+        init?.body instanceof FormData
+          ? { ...init.headers }
+          : { 'Content-Type': 'application/json', ...init?.headers },
       credentials: 'include',
     });
   } catch {
@@ -130,6 +138,24 @@ export const api = {
   activateSeason: (id: string) => request<SeasonDto>(`/seasons/${id}/activate`, json('POST')),
   ranking: (seasonId?: string) =>
     request<RankingResponse>(seasonId ? `/ranking?season=${seasonId}` : '/ranking'),
+};
+
+const cursorQuery = (cursor?: string | null) => (cursor ? `?cursor=${cursor}` : '');
+
+/** Feed e mídia. */
+export const feedApi = {
+  feed: (cursor?: string | null) => request<FeedPage>(`/posts${cursorQuery(cursor)}`),
+  userPosts: (gamertag: string, cursor?: string | null) =>
+    request<FeedPage>(`/users/${encodeURIComponent(gamertag)}/posts${cursorQuery(cursor)}`),
+  post: (id: string) => request<PostDto>(`/posts/${id}`),
+  create: (input: CreatePostInput) => request<PostDto>('/posts', json('POST', input)),
+  update: (id: string, body: string) => request<PostDto>(`/posts/${id}`, json('PATCH', { body })),
+  remove: (id: string) => request<void>(`/posts/${id}`, json('DELETE')),
+  uploadImage: (file: File) => {
+    const form = new FormData();
+    form.append('image', file);
+    return request<ImageDto>('/media/images', { method: 'POST', body: form });
+  },
 };
 
 export type TournamentFilter = 'ativos' | 'encerrados' | 'todos';
