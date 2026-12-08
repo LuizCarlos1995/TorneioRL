@@ -17,7 +17,12 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
 
   if (err instanceof ZodError) {
     res.status(400).json({
-      error: { code: 'VALIDATION_ERROR', message: 'Dados inválidos.', details: err.flatten() },
+      error: {
+        code: 'VALIDATION_ERROR',
+        // A primeira mensagem específica (ex.: "A senha precisa ter pelo menos 8 caracteres.").
+        message: err.issues[0]?.message ?? 'Dados inválidos.',
+        fields: err.flatten().fieldErrors,
+      },
     });
     return;
   }

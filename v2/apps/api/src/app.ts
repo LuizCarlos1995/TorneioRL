@@ -1,9 +1,15 @@
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { logger } from './lib/logger';
+import { loadSession } from './middlewares/auth';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
+import { verifyOrigin } from './middlewares/security';
+import { adminRouter } from './modules/admin/admin.routes';
+import { authRouter } from './modules/auth/auth.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { meRouter, usersRouter } from './modules/users/users.routes';
 
 /**
  * Monta a aplicação Express (sem abrir porta), o que facilita testes e reuso.
@@ -16,10 +22,24 @@ export function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(helmet());
-  app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      // Nunca registrar cookies (contêm o token de sessão).
+      redact: ['req.headers.cookie', 'res.headers["set-cookie"]'],
+    }),
+  );
   app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
 
   app.use('/api/health', healthRouter);
+
+  app.use('/api', verifyOrigin, loadSession);
+  app.use('/api/auth', authRouter);
+  app.use('/api/users', usersRouter);
+  app.use('/api/me', meRouter);
+  app.use('/api/admin', adminRouter);
 
   app.use('/api', notFoundHandler);
   app.use(errorHandler);

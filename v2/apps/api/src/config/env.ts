@@ -8,6 +8,12 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3001),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   DATABASE_URL: z.string().startsWith('mysql://', 'DATABASE_URL deve começar com mysql://'),
+  /** Endereço público do site. Usado nos links de e-mail, no redirect do OAuth e na checagem de origem (CSRF). */
+  APP_URL: z.string().url().default('http://localhost:5173'),
+  SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  /** Login com Discord: opcional. Sem as duas variáveis, o botão some e a rota responde 503. */
+  DISCORD_CLIENT_ID: z.string().min(1).optional(),
+  DISCORD_CLIENT_SECRET: z.string().min(1).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -24,3 +30,5 @@ if (!parsed.success) {
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === 'production';
 export const APP_VERSION = process.env.npm_package_version ?? '0.1.0';
+export const APP_ORIGIN = new URL(env.APP_URL).origin;
+export const isDiscordEnabled = Boolean(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET);
