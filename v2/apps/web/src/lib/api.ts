@@ -3,11 +3,24 @@ import {
   type AdminUserRow,
   type AuthProvidersResponse,
   type ChangePasswordInput,
+  type CommentDto,
+  type CommentsPage,
+  type CreateCommentInput,
   type CreatePostInput,
   type CreateSeasonInput,
   type CreateTournamentInput,
   type DeleteAccountInput,
   type FeedPage,
+  type FeedTab,
+  type FollowResponse,
+  type LikeResponse,
+  type NotificationsPage,
+  type PostCategory,
+  type ProfilePageDto,
+  type Suggestion,
+  type UnreadCount,
+  type UpdatePostInput,
+  type UserListPage,
   type HealthResponse,
   type ImageDto,
   type PostDto,
@@ -15,7 +28,6 @@ import {
   type MatchScoreInput,
   type MeResponse,
   type OnboardingInput,
-  type PublicProfile,
   type RankingResponse,
   type RegisterInput,
   type RegisterTeamInput,
@@ -103,7 +115,7 @@ export const api = {
     request<{ message: string }>('/auth/reset-password', json('POST', input)),
 
   // Perfis e conta
-  profile: (gamertag: string) => request<PublicProfile>(`/users/${encodeURIComponent(gamertag)}`),
+  profile: (gamertag: string) => request<ProfilePageDto>(`/users/${encodeURIComponent(gamertag)}`),
   updateProfile: (input: UpdateProfileInput) =>
     request<MeResponse>('/me/profile', json('PATCH', input)),
   changePassword: (input: ChangePasswordInput) =>
@@ -142,20 +154,58 @@ export const api = {
 
 const cursorQuery = (cursor?: string | null) => (cursor ? `?cursor=${cursor}` : '');
 
+/** Monta a query string sem os valores vazios. */
+function query(params: Record<string, string | null | undefined>) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
+
+const user = (gamertag: string) => `/users/${encodeURIComponent(gamertag)}`;
+
 /** Feed e mídia. */
 export const feedApi = {
-  feed: (cursor?: string | null) => request<FeedPage>(`/posts${cursorQuery(cursor)}`),
+  feed: (opts: { cursor?: string | null; tab?: FeedTab; category?: PostCategory | null } = {}) =>
+    request<FeedPage>(
+      `/posts${query({ cursor: opts.cursor, tab: opts.tab === 'following' ? opts.tab : null, category: opts.category })}`,
+    ),
   userPosts: (gamertag: string, cursor?: string | null) =>
     request<FeedPage>(`/users/${encodeURIComponent(gamertag)}/posts${cursorQuery(cursor)}`),
   post: (id: string) => request<PostDto>(`/posts/${id}`),
   create: (input: CreatePostInput) => request<PostDto>('/posts', json('POST', input)),
-  update: (id: string, body: string) => request<PostDto>(`/posts/${id}`, json('PATCH', { body })),
+  update: (id: string, input: UpdatePostInput) =>
+    request<PostDto>(`/posts/${id}`, json('PATCH', input)),
+  like: (id: string, liked: boolean) =>
+    request<LikeResponse>(`/posts/${id}/like`, json(liked ? 'POST' : 'DELETE')),
+  comments: (id: string, cursor?: string | null) =>
+    request<CommentsPage>(`/posts/${id}/comments${cursorQuery(cursor)}`),
+  comment: (id: string, input: CreateCommentInput) =>
+    request<CommentDto>(`/posts/${id}/comments`, json('POST', input)),
+  removeComment: (id: string) => request<void>(`/comments/${id}`, json('DELETE')),
   remove: (id: string) => request<void>(`/posts/${id}`, json('DELETE')),
   uploadImage: (file: File) => {
     const form = new FormData();
     form.append('image', file);
     return request<ImageDto>('/media/images', { method: 'POST', body: form });
   },
+};
+
+/** Seguir, listas e sugestões. */
+export const socialApi = {
+  follow: (gamertag: string, following: boolean) =>
+    request<FollowResponse>(`${user(gamertag)}/follow`, json(following ? 'POST' : 'DELETE')),
+  follows: (gamertag: string, kind: 'followers' | 'following', cursor?: string | null) =>
+    request<UserListPage>(`${user(gamertag)}/${kind}${cursorQuery(cursor)}`),
+  suggestions: () => request<Suggestion[]>('/me/suggestions'),
+};
+
+/** Notificações do usuário logado. */
+export const notificationsApi = {
+  list: (cursor?: string | null) =>
+    request<NotificationsPage>(`/notifications${cursorQuery(cursor)}`),
+  unread: () => request<UnreadCount>('/notifications/unread-count'),
+  markRead: (ids?: string[]) => request<void>('/notifications/read', json('POST', { ids })),
 };
 
 export type TournamentFilter = 'ativos' | 'encerrados' | 'todos';

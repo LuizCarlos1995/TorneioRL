@@ -1,44 +1,24 @@
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  POST_CATEGORIES,
+  POST_CATEGORY_LABELS,
   POST_MAX_LENGTH,
   VIDEO_PROVIDER_LABELS,
   videoEmbedSrc,
   type ImageDto,
+  type PostCategory,
   type PostDto,
   type VideoDto,
 } from '@camprl/shared';
 import { feedApi } from '../../lib/api';
+import { useMe } from '../../lib/auth';
 import { errorInfo } from '../../lib/forms';
 import { timeAgo } from '../../lib/time';
+import { CategoryChip, RichText } from '../social';
 import { Avatar, Button } from '../ui';
-
-const URL_RE = /(https?:\/\/[^\s<>"]+)/g;
-
-/** Texto puro com links clicáveis (o React escapa todo o resto). */
-function RichText({ text }: { text: string }) {
-  const parts = text.split(URL_RE);
-  return (
-    <p className="whitespace-pre-line break-words text-slate-200">
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <a
-            key={i}
-            href={part}
-            target="_blank"
-            rel="noopener noreferrer nofollow ugc"
-            className="text-brand-blue hover:underline"
-          >
-            {part}
-          </a>
-        ) : (
-          part
-        ),
-      )}
-    </p>
-  );
-}
+import { Comments } from './Comments';
 
 /**
  * O player do provedor só carrega depois do clique: a página fica leve e
@@ -124,10 +104,61 @@ function ImageGrid({ images }: { images: ImageDto[] }) {
   );
 }
 
-export function PostCard({ post }: { post: PostDto }) {
+/** Curtir com resposta imediata na tela; o servidor confirma o número final. */
+function useLike(post: PostDto) {
+  const { data: me } = useMe();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [state, setState] = useState({ liked: post.viewer.liked, count: post.likeCount });
+  const [synced, setSynced] = useState(post);
+  const [busy, setBusy] = useState(false);
+  if (post !== synced) {
+    // Post recarregado do servidor: passa a valer o que veio de lá.
+    setSynced(post);
+    setState({ liked: post.viewer.liked, count: post.likeCount });
+  }
+
+  async function toggle() {
+    if (!me) {
+      navigate(`/entrar?voltar=${encodeURIComponent(pathname)}`);
+      return;
+    }
+    if (busy) return;
+    const previous = state;
+    const liked = !state.liked;
+    setState({ liked, count: state.count + (liked ? 1 : -1) });
+    setBusy(true);
+    try {
+      const r = await feedApi.like(post.id, liked);
+      setState({ liked: r.liked, count: r.likeCount });
+    } catch {
+      setState(previous);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { ...state, toggle };
+}
+
+export function PostCard({
+  post,
+  showComments = false,
+}: {
+  post: PostDto;
+  showComments?: boolean;
+}) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.body);
+  const [draftCategory, setDraftCategory] = useState<PostCategory>(post.category);
+  const [commentsOpen, setCommentsOpen] = useState(showComments);
+  const [commentCount, setCommentCount] = useState(post.commentCount);
+  const [serverCount, setServerCount] = useState(post.commentCount);
+  if (post.commentCount !== serverCount) {
+    setServerCount(post.commentCount);
+    setCommentCount(post.commentCount);
+  }
+  const like = useLike(post);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -189,10 +220,16 @@ export function PostCard({ post }: { post: PostDto }) {
             </Link>
             {post.editedAt && <span className="text-xs text-slate-500">(editado)</span>}
           </div>
-          {post.type === 'TOURNAMENT' && (
+          {post.type === 'TOURNAMENT' ? (
             <p className="text-xs font-semibold uppercase tracking-wide text-brand-gold">
               Campeonatos
             </p>
+          ) : (
+            post.category !== 'GENERAL' && (
+              <div className="mt-1">
+                <CategoryChip category={post.category} />
+              </div>
+            )
           )}
         </div>
         {(post.viewer.canEdit || post.viewer.canDelete) && !editing && (
@@ -202,6 +239,7 @@ export function PostCard({ post }: { post: PostDto }) {
                 className="rounded px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
                 onClick={() => {
                   setDraft(post.body);
+                  setDraftCategory(post.category);
                   setEditing(true);
                 }}
               >
@@ -226,6 +264,18 @@ export function PostCard({ post }: { post: PostDto }) {
       <div className="mt-3 flex flex-col gap-3">
         {editing ? (
           <div className="flex flex-col gap-2">
+            <select
+              value={draftCategory}
+              onChange={(e) => setDraftCategory(e.target.value as PostCategory)}
+              aria-label="Assunto"
+              className="self-start rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-slate-100"
+            >
+              {POST_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {POST_CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </select>
             <textarea
               value={draft}
               maxLength={POST_MAX_LENGTH}
@@ -238,7 +288,7 @@ export function PostCard({ post }: { post: PostDto }) {
                 loading={busy}
                 onClick={() =>
                   act(
-                    () => feedApi.update(post.id, draft),
+                    () => feedApi.update(post.id, { body: draft, category: draftCategory }),
                     () => setEditing(false),
                   )
                 }
@@ -265,6 +315,42 @@ export function PostCard({ post }: { post: PostDto }) {
         )}
         {error && <p className="text-sm text-red-400">{error}</p>}
       </div>
+
+      <footer className="mt-3 flex items-center gap-1 text-sm">
+        <button
+          onClick={like.toggle}
+          aria-pressed={like.liked}
+          aria-label={like.liked ? 'Descurtir' : 'Curtir'}
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 transition hover:bg-slate-800 ${
+            like.liked ? 'text-brand-orange' : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <span aria-hidden="true" className={like.liked ? '' : 'grayscale'}>
+            🔥
+          </span>
+          <span className="font-medium tabular-nums">{like.count > 0 ? like.count : 'Curtir'}</span>
+        </button>
+        <button
+          onClick={() => setCommentsOpen((v) => !v)}
+          aria-expanded={commentsOpen}
+          className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+        >
+          <span aria-hidden="true">💬</span>
+          <span className="font-medium tabular-nums">
+            {commentCount > 0
+              ? `${commentCount} ${commentCount === 1 ? 'comentário' : 'comentários'}`
+              : 'Comentar'}
+          </span>
+        </button>
+      </footer>
+      {commentsOpen && (
+        <div className="mt-2">
+          <Comments
+            postId={post.id}
+            onCountChange={(d) => setCommentCount((n) => Math.max(0, n + d))}
+          />
+        </div>
+      )}
     </article>
   );
 }

@@ -2,15 +2,14 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { PLATFORM_LABELS, RL_RANK_LABELS, ROLE_LABELS } from '@camprl/shared';
 import { PostList } from '../../components/feed/PostList';
+import { FollowButton } from '../../components/social';
 import { Avatar, Button, Spinner } from '../../components/ui';
 import { api, ApiError, feedApi } from '../../lib/api';
-import { useMe } from '../../lib/auth';
 
 const dateFmt = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
 
 export function ProfilePage() {
   const { gamertag = '' } = useParams();
-  const { data: me } = useMe();
   const {
     data: profile,
     isPending,
@@ -31,7 +30,12 @@ export function ProfilePage() {
     );
   }
 
-  const isMe = me?.profile.gamertag.toLowerCase() === profile.gamertag.toLowerCase();
+  const isMe = profile.viewer.isSelf;
+  const stat = (n: number, one: string, many: string) => (
+    <>
+      <strong className="text-white tabular-nums">{n}</strong> {n === 1 ? one : many}
+    </>
+  );
   const badges = [
     profile.platform && PLATFORM_LABELS[profile.platform],
     profile.rlRank && RL_RANK_LABELS[profile.rlRank],
@@ -51,6 +55,11 @@ export function ProfilePage() {
               <h1 className="text-2xl font-bold">{profile.displayName ?? profile.gamertag}</h1>
               <p className="text-sm text-slate-400">
                 @{profile.gamertag}
+                {profile.viewer.followsYou && (
+                  <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-xs text-slate-300">
+                    Segue você
+                  </span>
+                )}
                 {profile.role !== 'MEMBER' && (
                   <span className="ml-2 rounded bg-brand-orange/20 px-1.5 py-0.5 text-xs font-semibold text-brand-orange">
                     {ROLE_LABELS[profile.role]}
@@ -59,11 +68,23 @@ export function ProfilePage() {
               </p>
             </div>
           </div>
-          {isMe && (
+          {isMe ? (
             <Link to="/configuracoes">
               <Button variant="secondary">Editar perfil</Button>
             </Link>
+          ) : (
+            <FollowButton gamertag={profile.gamertag} following={profile.viewer.isFollowing} />
           )}
+        </div>
+
+        <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-800 px-6 py-3 text-sm text-slate-400">
+          <span>{stat(profile.stats.posts, 'post', 'posts')}</span>
+          <Link to={`/u/${profile.gamertag}/seguidores`} className="hover:text-slate-200">
+            {stat(profile.stats.followers, 'seguidor', 'seguidores')}
+          </Link>
+          <Link to={`/u/${profile.gamertag}/seguindo`} className="hover:text-slate-200">
+            {stat(profile.stats.following, 'seguindo', 'seguindo')}
+          </Link>
         </div>
 
         <div className="border-t border-slate-800 px-6 py-5">

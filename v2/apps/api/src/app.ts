@@ -12,6 +12,7 @@ import { healthRouter } from './modules/health/health.routes';
 import { mediaFiles, mediaRouter } from './modules/posts/media.routes';
 import { postsRouter } from './modules/posts/posts.routes';
 import { rankingRouter, seasonsRouter } from './modules/seasons/seasons.routes';
+import { commentsRouter, notificationsRouter } from './modules/social/social.routes';
 import { tournamentsRouter } from './modules/tournaments/tournaments.routes';
 import { meRouter, usersRouter } from './modules/users/users.routes';
 
@@ -53,6 +54,8 @@ export function createApp() {
   app.use('/api/ranking', rankingRouter);
   app.use('/api/posts', postsRouter);
   app.use('/api/media', mediaRouter);
+  app.use('/api/comments', commentsRouter);
+  app.use('/api/notifications', notificationsRouter);
 
   app.use('/api', notFoundHandler);
   app.use(errorHandler);

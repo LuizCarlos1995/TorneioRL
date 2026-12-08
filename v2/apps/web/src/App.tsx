@@ -12,7 +12,9 @@ import { FeedPage } from './pages/FeedPage';
 import { HomePage } from './pages/HomePage';
 import { PrivacyPage, TermsPage } from './pages/LegalPages';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { PostPage } from './pages/PostPage';
+import { FollowListPage } from './pages/profile/FollowListPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
 import { RankingPage } from './pages/RankingPage';
 import { SettingsPage } from './pages/profile/SettingsPage';
@@ -21,7 +23,7 @@ import { CreateTournamentPage } from './pages/tournaments/CreateTournamentPage';
 import { TournamentPage } from './pages/tournaments/TournamentPage';
 import { TournamentsPage } from './pages/tournaments/TournamentsPage';
 
-// Novas áreas de cada fase entram aqui (ex.: notificações na Fase 5).
+// Novas áreas de cada fase entram aqui.
 export function App() {
   return (
     <BrowserRouter>
@@ -75,6 +77,16 @@ export function App() {
           <Route path="/ranking" element={<RankingPage />} />
 
           <Route path="/u/:gamertag" element={<ProfilePage />} />
+          <Route path="/u/:gamertag/seguidores" element={<FollowListPage kind="followers" />} />
+          <Route path="/u/:gamertag/seguindo" element={<FollowListPage kind="following" />} />
+          <Route
+            path="/notificacoes"
+            element={
+              <RequireAuth>
+                <NotificationsPage />
+              </RequireAuth>
+            }
+          />
           <Route
             path="/configuracoes"
             element={

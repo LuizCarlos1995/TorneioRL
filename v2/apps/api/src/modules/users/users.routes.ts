@@ -15,45 +15,72 @@ import {
 } from '../auth/auth.service';
 import { clearSessionCookie, revokeAllSessions } from '../auth/session.service';
 import { cursorOf } from '../posts/posts.routes';
-import { deleteUserImageFiles, listPosts } from '../posts/posts.service';
-import { toMe, toPublicProfile } from './users.serializers';
+import {
+  deleteUserImageFiles,
+  listPosts,
+  postsTouchedBy,
+  recountPosts,
+} from '../posts/posts.service';
+import {
+  findPublicUser,
+  follow,
+  getProfilePage,
+  listFollows,
+  unfollow,
+} from '../social/follows.service';
+import { followRateLimit, suggestionsHandler } from '../social/social.routes';
+import { toMe } from './users.serializers';
 
 /** Perfis públicos: /api/users/:gamertag */
 export const usersRouter = Router();
 
+// Contas suspensas ou com cadastro incompleto não aparecem publicamente (findPublicUser).
 usersRouter.get(
   '/:gamertag',
   asyncHandler(async (req, res) => {
-    const profile = await prisma.profile.findUnique({
-      where: { gamertag: String(req.params.gamertag) },
-      include: { user: { include: userWithProfile } },
-    });
-    // Contas suspensas ou com cadastro incompleto não aparecem publicamente.
-    if (!profile || profile.user.status !== 'ACTIVE' || !profile.user.termsAcceptedAt) {
-      throw new AppError(404, 'Jogador não encontrado.', 'NOT_FOUND');
-    }
-    res.json(toPublicProfile(profile.user));
+    res.json(await getProfilePage(String(req.params.gamertag), req.auth?.user));
   }),
 );
 
 usersRouter.get(
   '/:gamertag/posts',
   asyncHandler(async (req, res) => {
-    const profile = await prisma.profile.findUnique({
-      where: { gamertag: String(req.params.gamertag) },
-      include: { user: true },
-    });
-    if (!profile || profile.user.status !== 'ACTIVE' || !profile.user.termsAcceptedAt) {
-      throw new AppError(404, 'Jogador não encontrado.', 'NOT_FOUND');
-    }
-    res.json(
-      await listPosts({ viewer: req.auth?.user, cursor: cursorOf(req), authorId: profile.userId }),
-    );
+    const user = await findPublicUser(String(req.params.gamertag));
+    res.json(await listPosts({ viewer: req.auth?.user, cursor: cursorOf(req), authorId: user.id }));
   }),
 );
 
+usersRouter.post(
+  '/:gamertag/follow',
+  requireOnboarded,
+  followRateLimit,
+  asyncHandler(async (req, res) => {
+    res.json(await follow(authOf(req).user, String(req.params.gamertag)));
+  }),
+);
+
+usersRouter.delete(
+  '/:gamertag/follow',
+  requireOnboarded,
+  followRateLimit,
+  asyncHandler(async (req, res) => {
+    res.json(await unfollow(authOf(req).user, String(req.params.gamertag)));
+  }),
+);
+
+for (const kind of ['followers', 'following'] as const) {
+  usersRouter.get(
+    `/:gamertag/${kind}`,
+    asyncHandler(async (req, res) => {
+      res.json(await listFollows(String(req.params.gamertag), kind, req.auth?.user, cursorOf(req)));
+    }),
+  );
+}
+
 /** Conta do usuário logado: /api/me */
 export const meRouter = Router();
+
+meRouter.get('/suggestions', ...suggestionsHandler);
 
 meRouter.patch(
   '/profile',
@@ -112,12 +139,28 @@ meRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const { user } = authOf(req);
-    const [sessions, providers] = await Promise.all([
+    const [sessions, providers, posts, comments, likes, following] = await Promise.all([
       prisma.session.findMany({
         where: { userId: user.id },
         select: { createdAt: true, lastSeenAt: true, expiresAt: true, userAgent: true, ip: true },
       }),
       listProviders(user.id),
+      prisma.post.findMany({
+        where: { authorId: user.id, type: 'USER', deletedAt: null },
+        select: { id: true, category: true, body: true, videoUrl: true, createdAt: true },
+      }),
+      prisma.comment.findMany({
+        where: { authorId: user.id, deletedAt: null },
+        select: { id: true, postId: true, body: true, createdAt: true },
+      }),
+      prisma.postLike.findMany({
+        where: { userId: user.id },
+        select: { postId: true, createdAt: true },
+      }),
+      prisma.follow.findMany({
+        where: { followerId: user.id },
+        select: { following: { select: { profile: { select: { gamertag: true } } } } },
+      }),
     ]);
 
     const data = {
@@ -133,6 +176,10 @@ meRouter.get(
       },
       perfil: user.profile,
       sessoes: sessions,
+      posts,
+      comentarios: comments,
+      curtidas: likes,
+      seguindo: following.map((f) => f.following.profile?.gamertag ?? null),
     };
 
     res.setHeader('Content-Disposition', 'attachment; filename="meus-dados-camp-rl.json"');
@@ -158,9 +205,12 @@ meRouter.delete(
 
     // onDelete: Cascade remove perfil, sessões, vínculos OAuth, tokens, posts e pontos.
     // Os arquivos de imagem saem do disco logo depois.
+    // Curtidas e comentários somem junto; os contadores dos posts afetados são recalculados.
     const removeImageFiles = await deleteUserImageFiles(user.id);
+    const touched = await postsTouchedBy(user.id);
     await prisma.user.delete({ where: { id: user.id } });
     await removeImageFiles().catch(() => undefined);
+    await recountPosts(touched);
     // O registro de auditoria guarda só o id (sem dados pessoais).
     await audit({ actorId: null, action: 'user.deleted', targetType: 'user', targetId: user.id });
 

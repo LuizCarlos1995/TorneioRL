@@ -118,6 +118,25 @@ O script é idempotente (rodar de novo substitui a importação, sem duplicar) e
 - **Limites:** 10 posts e 30 uploads a cada 10 minutos por usuário.
 - **CSP:** o build de produção injeta uma Content-Security-Policy que só permite iframes dos provedores de vídeo aceitos.
 
+## Interações (Fase 5)
+
+- **Assuntos com cara de Rocket League:** todo post tem um assunto (Geral, Lance, Procurando time, Dica, Setup e carros). O feed filtra por assunto e o filtro fica na URL (ex.: `/feed?assunto=LFG` lista quem está procurando time).
+- **Curtidas** (🔥): uma por pessoa por post. O contador é atualizado na mesma transação da curtida.
+- **Comentários** com respostas de 1 nível: responder a uma resposta continua no mesmo fio.
+  - Apagam o comentário: quem escreveu, o dono do post e a moderação. Quando é a moderação, fica registrado na auditoria.
+  - Um comentário apagado que já tem respostas aparece como "Comentário removido", para a conversa continuar fazendo sentido.
+- **Seguir:** o perfil mostra posts, seguidores e quem a pessoa segue (`/u/:gamertag/seguidores` e `/seguindo`), e um selo "Segue você" quando for o caso. A aba **Seguindo** do feed mostra só os posts de quem você segue e os seus.
+- **Quem seguir:** as sugestões priorizam quem tem o mesmo rank ou um rank vizinho, joga na mesma plataforma ou região, e amigos em comum.
+- **Menções:** escrever `@gamertag` num post ou comentário cria um link para o perfil e avisa a pessoa, até 10 pessoas por texto. Numa edição, só quem foi mencionado agora é avisado.
+- **Notificações** (sininho no topo, atualizado a cada 30 s): curtidas, comentários, respostas, novos seguidores e menções.
+  - Ninguém é notificado das próprias ações.
+  - Curtir e descurtir várias vezes não acumula avisos.
+  - Conteúdo apagado some das notificações.
+  - Abrir `/notificacoes` marca tudo como lido, e o link leva direto ao comentário, que aparece destacado.
+- **Concorrência:** curtidas e comentários travam a linha do post (`SELECT … FOR UPDATE`), então ações simultâneas não perdem contagem nem dão deadlock.
+- **Limites:** 120 curtidas, 30 comentários e 60 ações de seguir a cada 10 minutos por usuário.
+- **LGPD:** a exportação de dados inclui posts, comentários, curtidas e quem você segue. Ao excluir a conta, curtidas, comentários e vínculos de seguir somem, e os contadores dos posts afetados são recalculados.
+
 ## Scripts (na pasta `v2/`)
 
 | Script                                                | O que faz                                    |
@@ -142,6 +161,6 @@ O CI (`.github/workflows/v2-ci.yml`) roda formatação, lint, tipos e build em t
 | 2. Identidade       | Cadastro/login (e-mail + Discord), perfis, papéis, LGPD                      | ✅ local (e-mail real e avatar no R2 pendentes) |
 | 3. Campeonatos v2   | Múltiplos torneios, times 1v1/2v2/3v3, temporadas, migração do ranking atual | ✅ local                                        |
 | 4. Feed e embeds    | Posts com imagens e vídeos (YouTube/Twitch/Streamable), posts de campeonatos | ✅ local (imagens no R2 pendentes)              |
-| 5. Interações       | Curtidas, comentários, seguir, notificações                                  | ⏳                                              |
+| 5. Interações       | Curtidas, comentários, seguir, menções, notificações, "quem seguir"          | ✅ local                                        |
 | 6. Moderação e beta | Denúncias, rate limit, auditoria, segurança                                  | ⏳                                              |
 | 7. Evolução         | Upload de clipes, tempo real, busca, app móvel                               | ⏳                                              |

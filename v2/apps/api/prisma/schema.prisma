@@ -74,6 +74,12 @@ model User {
   rankingAwards        RankingAward[]
   posts                Post[]         @relation("PostAuthor")
   postImages           PostImage[]
+  postLikes            PostLike[]
+  comments             Comment[]
+  following            Follow[]       @relation("Follower")
+  followers            Follow[]       @relation("Following")
+  notifications        Notification[] @relation("NotificationRecipient")
+  notificationsSent    Notification[] @relation("NotificationActor")
 
   @@map("users")
 }
@@ -304,6 +310,14 @@ enum TournamentEvent {
   FINISHED
 }
 
+enum PostCategory {
+  GENERAL
+  PLAY
+  LFG
+  TIP
+  SETUP
+}
+
 enum VideoProvider {
   YOUTUBE
   TWITCH_CLIP
@@ -314,6 +328,7 @@ enum VideoProvider {
 model Post {
   id              String           @id @db.Char(26) // ULID: a ordem do id é a ordem cronológica (cursor do feed)
   type            PostType         @default(USER)
+  category        PostCategory     @default(GENERAL)
   /// Excluir a conta apaga os posts (LGPD)
   authorId        String?          @map("author_id") @db.Char(26)
   author          User?            @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
@@ -333,12 +348,19 @@ model Post {
   /// Exclusão lógica: o conteúdo some do feed mas fica para a moderação (Fase 6)
   deletedAt       DateTime?        @map("deleted_at")
   deletedById     String?          @map("deleted_by_id") @db.Char(26)
+  /// Contadores desnormalizados, atualizados na mesma transação da curtida/comentário
+  likeCount       Int              @default(0) @map("like_count")
+  commentCount    Int              @default(0) @map("comment_count")
 
-  images PostImage[]
+  images        PostImage[]
+  likes         PostLike[]
+  comments      Comment[]
+  notifications Notification[]
 
   @@unique([tournamentId, tournamentEvent])
   @@index([deletedAt, id])
   @@index([authorId, id])
+  @@index([category, id])
   @@map("posts")
 }
 
@@ -359,6 +381,82 @@ model PostImage {
   @@index([postId])
   @@index([uploaderId, postId])
   @@map("post_images")
+}
+
+// ───────────────────────────── Interações (Fase 5) ─────────────────────────────
+
+/// Uma curtida por pessoa por post (a chave primária garante).
+model PostLike {
+  postId    String   @map("post_id") @db.Char(26)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Char(26)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("post_likes")
+}
+
+/// Comentário com 1 nível de resposta (parentId aponta sempre para um comentário raiz).
+model Comment {
+  id            String         @id @db.Char(26)
+  postId        String         @map("post_id") @db.Char(26)
+  post          Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId      String         @map("author_id") @db.Char(26)
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId      String?        @map("parent_id") @db.Char(26)
+  parent        Comment?       @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies       Comment[]      @relation("CommentReplies")
+  body          String         @db.VarChar(500)
+  createdAt     DateTime       @default(now()) @map("created_at")
+  deletedAt     DateTime?      @map("deleted_at")
+  deletedById   String?        @map("deleted_by_id") @db.Char(26)
+  notifications Notification[]
+
+  @@index([postId, parentId, id])
+  @@index([authorId])
+  @@map("comments")
+}
+
+model Follow {
+  followerId  String   @map("follower_id") @db.Char(26)
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String   @map("following_id") @db.Char(26)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@id([followerId, followingId])
+  @@index([followingId, followerId])
+  @@map("follows")
+}
+
+enum NotificationType {
+  POST_LIKE
+  POST_COMMENT
+  COMMENT_REPLY
+  FOLLOW
+  MENTION
+}
+
+model Notification {
+  id          String           @id @db.Char(26)
+  recipientId String           @map("recipient_id") @db.Char(26)
+  recipient   User             @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actorId     String           @map("actor_id") @db.Char(26)
+  actor       User             @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  postId      String?          @map("post_id") @db.Char(26)
+  post        Post?            @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId   String?          @map("comment_id") @db.Char(26)
+  comment     Comment?         @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  readAt      DateTime?        @map("read_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  @@index([recipientId, id])
+  @@index([recipientId, readAt])
+  @@index([actorId, type])
+  @@map("notifications")
 }
 
 // ───────────────────────────── Transversal ─────────────────────────────
