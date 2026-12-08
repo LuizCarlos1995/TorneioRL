@@ -2,7 +2,7 @@
 
 Este guia cobre a configuração completa da aplicação Camp Rocket League para rodar como serviços nativos em segundo plano no Windows (sem precisar manter terminais abertos), utilizando um domínio local customizado.
 
-Diferente do Task-manager, aqui **frontend e backend já são um único processo Express** (decisão tomada na Fase 2 do projeto, exatamente para simplificar este deploy) — então só existem dois serviços Windows no total: o próprio Express, e o Caddy fazendo proxy reverso para expor a aplicação num domínio amigável.
+Aqui **frontend e backend são um único processo Express** (escolha feita justamente para simplificar este deploy) — então só existem dois serviços Windows no total: o próprio Express, e o Caddy fazendo proxy reverso para expor a aplicação num domínio amigável.
 
 ## 1) Pré-requisitos (uma única vez)
 
@@ -10,7 +10,7 @@ Diferente do Task-manager, aqui **frontend e backend já são um único processo
 - **MySQL Server**: já instalado e rodando (o Camp Rocket League depende dele).
 - **NSSM (Non-Sucking Service Manager)**: instalado em `C:\tools\nssm\win64\nssm.exe`.
 - **Caddy**: instalado em `C:\tools\caddy\caddy.exe`.
-- Backend já configurado e testado localmente (`backend/.env` preenchido, `npm install` rodado, migrations aplicadas — ver `backend/README` / histórico do projeto).
+- Backend já configurado e testado localmente (`backend/.env` preenchido, `npm install` rodado, migrations aplicadas) — siga o [Guia de instalação do README](./README.md#guia-de-instalação-quickstart) e confirme que `npm start` abre a aplicação em `http://localhost:3000`.
 
 ---
 
@@ -31,15 +31,24 @@ Para acessar a aplicação via URL customizada em vez de `localhost:3000`:
 
 ### Backend (`backend/.env`)
 
-Nenhuma mudança é necessária além do que já foi configurado na Fase 3 (conexão com o MySQL). O `PORT` continua `3000` — é para essa porta que o Caddy vai apontar o proxy.
+Nenhuma mudança é necessária além da conexão com o MySQL já configurada na instalação. O `PORT` continua `3000` — é para essa porta que o Caddy vai apontar o proxy.
 
 ### Proxy (`Caddyfile`, na raiz do projeto)
 
 ```text
-campRL.com.br {
-  encode gzip zstd
-  reverse_proxy localhost:3000
+http://campRL.com.br {
+	encode gzip zstd
+	reverse_proxy localhost:3000
 }
+```
+
+> ⚠️ **Mantenha o `http://` no início.** Sem ele, o Caddy tenta ativar HTTPS automático e pedir um certificado público para `campRL.com.br` — o que falha, porque esse domínio só existe no seu arquivo `hosts`. Com `http://`, o site é servido apenas na porta 80, sem certificado.
+
+Ao editar o `Caddyfile`, valide e formate antes de reiniciar o serviço:
+
+```powershell
+C:\tools\caddy\caddy.exe fmt --overwrite Caddyfile
+C:\tools\caddy\caddy.exe validate --config Caddyfile
 ```
 
 Não há necessidade de servir arquivos estáticos nem separar rotas `/api` no Caddy — o Express já resolve tudo isso sozinho; o Caddy só repassa todo o tráfego.
