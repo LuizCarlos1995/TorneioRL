@@ -1,4 +1,5 @@
-// Ponto de entrada do pacote compartilhado.
-// Na Fase 3, a lógica de chaves/ranking do app atual (backend/src/services) será portada para cá.
+// Ponto de entrada do pacote compartilhado (contratos e lógica pura usados por web e api).
+export * from './bracket';
 export * from './health';
 export * from './identity';
+export * from './tournaments';

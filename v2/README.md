@@ -5,14 +5,14 @@
 
 ## Stack
 
-| Camada                            | Tecnologia                                                                      |
-| --------------------------------- | ------------------------------------------------------------------------------- |
-| Monorepo                          | npm workspaces                                                                  |
-| Frontend (`apps/web`)             | React 18 + Vite + TypeScript, React Router, TanStack Query, Tailwind CSS        |
-| API (`apps/api`)                  | Node + Express + TypeScript, Zod, Pino, Helmet                                  |
-| Banco                             | MySQL 8 + Prisma (schema e migrations)                                          |
-| Compartilhado (`packages/shared`) | Tipos e schemas Zod usados por web e api; lógica pura de chave/ranking (Fase 3) |
-| Qualidade                         | TypeScript estrito, ESLint, Prettier, GitHub Actions                            |
+| Camada                            | Tecnologia                                                               |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| Monorepo                          | npm workspaces                                                           |
+| Frontend (`apps/web`)             | React 18 + Vite + TypeScript, React Router, TanStack Query, Tailwind CSS |
+| API (`apps/api`)                  | Node + Express + TypeScript, Zod, Pino, Helmet                           |
+| Banco                             | MySQL 8 + Prisma (schema e migrations)                                   |
+| Compartilhado (`packages/shared`) | Tipos e schemas Zod usados por web e api; lógica pura de chave/ranking   |
+| Qualidade                         | TypeScript estrito, ESLint, Prettier, GitHub Actions                     |
 
 ## Estrutura
 
@@ -78,18 +78,43 @@ Acesse **http://localhost:5173**. O selo no topo mostra se a API e o banco estã
   2. Em **Redirects**, adicione `http://localhost:5173/api/auth/discord/callback` (em produção, `<APP_URL>/api/auth/discord/callback`).
   3. Copie **Client ID** e **Client Secret** para `DISCORD_CLIENT_ID` e `DISCORD_CLIENT_SECRET` no `apps/api/.env` e reinicie a API.
 
+## Campeonatos e ranking (Fase 3)
+
+- **Quem cria:** moderadores e administradores (em **/campeonatos/novo**). O criador é o organizador.
+- **Formatos:** 1v1, 2v2 e 3v3; melhor de 1, 3, 5 ou 7; de 2 a 64 vagas; eliminação simples.
+- **Fluxo:** inscrições → check-in (opcional) → **sortear e iniciar** → partidas → campeão.
+  - Em 2v2/3v3 o capitão inscreve o time informando as gamertags dos companheiros (precisam ter conta).
+  - Byes vão para os primeiros confrontos, como no app atual.
+  - **Resultado:** um time informa o placar da série e o adversário confirma ou contesta. Em disputa, o organizador decide. O organizador também pode corrigir qualquer resultado: as partidas seguintes que dependiam dele são limpas e o ranking é recalculado.
+- **Chave para a live:** **/campeonatos/:id/chave** abre a chave em tela cheia, sem menus, atualizando a cada 5 s (use como fonte de navegador no OBS). Só mostra placares confirmados.
+- **Ranking por temporada** (**/ranking**): 1 ponto por participar, +1,5 semifinal, +2 final, +3 título (mesma regra do app atual). Cada jogador do time recebe os pontos. Admins criam e ativam temporadas em **/admin/temporadas**; campeonatos criados sem temporada ativa não pontuam.
+- **Concorrência:** cada ação trava a linha do campeonato no banco (`SELECT … FOR UPDATE`), então duas pessoas pegando a última vaga ou confirmando ao mesmo tempo não corrompem nada, mesmo com vários processos da API.
+
+### Importar o ranking do app atual ("Temporada 0")
+
+1. Em `apps/api/.env`, defina `LEGACY_DATABASE_URL` apontando para o banco do app atual (`camp_rocket_league`). Ele é só lido.
+2. Simule e depois importe:
+
+   ```bash
+   npm run legacy:import -w @camprl/api -- --dry-run
+   npm run legacy:import -w @camprl/api
+   ```
+
+O script é idempotente (rodar de novo substitui a importação, sem duplicar) e confere se o total de jogadores e pontos bate com a origem.
+
 ## Scripts (na pasta `v2/`)
 
-| Script                                                | O que faz                                 |
-| ----------------------------------------------------- | ----------------------------------------- |
-| `npm run dev`                                         | API + web em modo desenvolvimento         |
-| `npm run build`                                       | Build de produção de todos os pacotes     |
-| `npm run typecheck`                                   | Checagem de tipos em todos os pacotes     |
-| `npm run lint`                                        | ESLint                                    |
-| `npm run format` / `format:check`                     | Prettier                                  |
-| `npm run db:generate`                                 | Gera o Prisma Client                      |
-| `npm run db:migrate`                                  | Cria/aplica migrations em desenvolvimento |
-| `npm run user:role -w @camprl/api -- <email> <PAPEL>` | Define o papel de um usuário              |
+| Script                                                | O que faz                                    |
+| ----------------------------------------------------- | -------------------------------------------- |
+| `npm run dev`                                         | API + web em modo desenvolvimento            |
+| `npm run build`                                       | Build de produção de todos os pacotes        |
+| `npm run typecheck`                                   | Checagem de tipos em todos os pacotes        |
+| `npm run lint`                                        | ESLint                                       |
+| `npm run format` / `format:check`                     | Prettier                                     |
+| `npm run db:generate`                                 | Gera o Prisma Client                         |
+| `npm run db:migrate`                                  | Cria/aplica migrations em desenvolvimento    |
+| `npm run user:role -w @camprl/api -- <email> <PAPEL>` | Define o papel de um usuário                 |
+| `npm run legacy:import -w @camprl/api`                | Importa o ranking do app atual (Temporada 0) |
 
 O CI (`.github/workflows/v2-ci.yml`) roda formatação, lint, tipos e build em todo PR que altera `v2/`.
 
@@ -99,7 +124,7 @@ O CI (`.github/workflows/v2-ci.yml`) roda formatação, lint, tipos e build em t
 | ------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
 | 1. Fundação         | Monorepo, TS, lint, CI, Prisma, health check                                 | ✅ local (deploy na nuvem adiado)               |
 | 2. Identidade       | Cadastro/login (e-mail + Discord), perfis, papéis, LGPD                      | ✅ local (e-mail real e avatar no R2 pendentes) |
-| 3. Campeonatos v2   | Múltiplos torneios, times 1v1/2v2/3v3, temporadas, migração do ranking atual | ⏳                                              |
+| 3. Campeonatos v2   | Múltiplos torneios, times 1v1/2v2/3v3, temporadas, migração do ranking atual | ✅ local                                        |
 | 4. Feed e embeds    | Posts com imagens e vídeos (YouTube/Twitch/Kick/Medal)                       | ⏳                                              |
 | 5. Interações       | Curtidas, comentários, seguir, notificações                                  | ⏳                                              |
 | 6. Moderação e beta | Denúncias, rate limit, auditoria, segurança                                  | ⏳                                              |

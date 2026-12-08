@@ -3,15 +3,23 @@ import {
   type AdminUserRow,
   type AuthProvidersResponse,
   type ChangePasswordInput,
+  type CreateSeasonInput,
+  type CreateTournamentInput,
   type DeleteAccountInput,
   type HealthResponse,
   type LoginInput,
+  type MatchScoreInput,
   type MeResponse,
   type OnboardingInput,
   type PublicProfile,
+  type RankingResponse,
   type RegisterInput,
+  type RegisterTeamInput,
   type ResetPasswordInput,
   type Role,
+  type SeasonDto,
+  type TournamentDetail,
+  type TournamentSummary,
   type UpdateProfileInput,
 } from '@camprl/shared';
 
@@ -99,4 +107,29 @@ export const api = {
     request<{ users: AdminUserRow[] }>(`/admin/users?q=${encodeURIComponent(q)}`),
   changeRole: (userId: string, role: Role) =>
     request<{ id: string; role: Role }>(`/admin/users/${userId}/role`, json('PATCH', { role })),
+
+  // Campeonatos
+  tournaments: (filter: TournamentFilter = 'ativos') =>
+    request<{ tournaments: TournamentSummary[] }>(`/tournaments?status=${filter}`),
+  tournament: (id: string) => request<TournamentDetail>(`/tournaments/${id}`),
+  createTournament: (input: CreateTournamentInput) =>
+    request<TournamentDetail>('/tournaments', json('POST', input)),
+  registerTeam: (id: string, input: RegisterTeamInput) =>
+    request<TournamentDetail>(`/tournaments/${id}/teams`, json('POST', input)),
+  reportScore: (id: string, matchId: string, input: MatchScoreInput) =>
+    request<TournamentDetail>(`/tournaments/${id}/matches/${matchId}/report`, json('POST', input)),
+  setResult: (id: string, matchId: string, input: MatchScoreInput) =>
+    request<TournamentDetail>(`/tournaments/${id}/matches/${matchId}/result`, json('POST', input)),
+  /** Ações sem corpo: iniciar, cancelar, check-in, confirmar/contestar placar, sair, remover time. */
+  tournamentAction: (id: string, path: string, method: 'POST' | 'DELETE' = 'POST') =>
+    request<TournamentDetail>(`/tournaments/${id}${path}`, json(method)),
+
+  // Temporadas e ranking
+  seasons: () => request<{ seasons: SeasonDto[] }>('/seasons'),
+  createSeason: (input: CreateSeasonInput) => request<SeasonDto>('/seasons', json('POST', input)),
+  activateSeason: (id: string) => request<SeasonDto>(`/seasons/${id}/activate`, json('POST')),
+  ranking: (seasonId?: string) =>
+    request<RankingResponse>(seasonId ? `/ranking?season=${seasonId}` : '/ranking'),
 };
+
+export type TournamentFilter = 'ativos' | 'encerrados' | 'todos';

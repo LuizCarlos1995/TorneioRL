@@ -1,6 +1,6 @@
 // Schema do banco da v2. Os modelos entram fase a fase:
 //   Fase 2: users, profiles, sessions, roles
-//   Fase 3: tournaments, registrations, teams, matches, seasons, ranking_entries
+//   Fase 3: seasons, tournaments, teams, team_members, matches, ranking_awards
 //   Fase 4+: posts, post_media, comments, reactions, follows, notifications, reports, audit_log
 
 generator client {
@@ -68,6 +68,10 @@ model User {
   oauthAccounts OAuthAccount[]
   tokens        UserToken[]
 
+  organizedTournaments Tournament[]
+  teamMemberships      TeamMember[]
+  rankingAwards        RankingAward[]
+
   @@map("users")
 }
 
@@ -128,6 +132,159 @@ model UserToken {
 
   @@index([userId, type])
   @@map("user_tokens")
+}
+
+// ───────────────────────────── Campeonatos (Fase 3) ─────────────────────────────
+
+enum TournamentStatus {
+  REGISTRATION
+  CHECK_IN
+  IN_PROGRESS
+  FINISHED
+  CANCELED
+}
+
+enum MatchStatus {
+  PENDING // aguardando os dois adversários
+  READY // a jogar
+  REPORTED // um lado informou o placar; falta o outro confirmar
+  DISPUTED // o outro lado contestou; o organizador decide
+  COMPLETED
+  BYE // avança direto (sem adversário)
+}
+
+/// Temporada de ranking. Só uma fica ativa; campeonatos novos pontuam nela.
+model Season {
+  id        String    @id @db.Char(26)
+  name      String    @unique @db.VarChar(60)
+  isActive  Boolean   @default(false) @map("is_active")
+  startsAt  DateTime  @default(now()) @map("starts_at")
+  endsAt    DateTime? @map("ends_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  tournaments Tournament[]
+  awards      RankingAward[]
+
+  @@map("seasons")
+}
+
+model Tournament {
+  id              String           @id @db.Char(26)
+  name            String           @db.VarChar(100)
+  description     String?          @db.VarChar(1000)
+  /// 1 = 1v1, 2 = 2v2, 3 = 3v3
+  teamSize        Int              @map("team_size") @db.TinyInt
+  bestOf          Int              @map("best_of") @db.TinyInt
+  maxTeams        Int              @map("max_teams") @db.SmallInt
+  checkInRequired Boolean          @default(false) @map("check_in_required")
+  status          TournamentStatus @default(REGISTRATION)
+  startsAt        DateTime?        @map("starts_at")
+  startedAt       DateTime?        @map("started_at")
+  finishedAt      DateTime?        @map("finished_at")
+  /// Tamanho da chave (potência de 2), definido no sorteio.
+  bracketSize     Int?             @map("bracket_size") @db.SmallInt
+  championTeamId  String?          @map("champion_team_id") @db.Char(26)
+  /// null se o organizador excluiu a conta
+  organizerId     String?          @map("organizer_id") @db.Char(26)
+  organizer       User?            @relation(fields: [organizerId], references: [id], onDelete: SetNull)
+  seasonId        String?          @map("season_id") @db.Char(26)
+  season          Season?          @relation(fields: [seasonId], references: [id], onDelete: SetNull)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  teams   Team[]
+  matches Match[]
+  awards  RankingAward[]
+
+  @@index([status, createdAt])
+  @@index([organizerId])
+  @@map("tournaments")
+}
+
+/// Inscrição: um time (em 1v1, um time de um jogador só).
+model Team {
+  id           String     @id @db.Char(26)
+  tournamentId String     @map("tournament_id") @db.Char(26)
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  name         String     @db.VarChar(32)
+  /// Posição no sorteio (0 = primeiro). null até o início.
+  seed         Int?       @db.SmallInt
+  checkedInAt  DateTime?  @map("checked_in_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  members      TeamMember[]
+  matchesAsOne Match[]      @relation("MatchTeam1")
+  matchesAsTwo Match[]      @relation("MatchTeam2")
+
+  @@unique([tournamentId, name])
+  @@map("teams")
+}
+
+model TeamMember {
+  teamId       String   @map("team_id") @db.Char(26)
+  team         Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId       String   @map("user_id") @db.Char(26)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Repetido aqui para garantir: um jogador em no máximo um time por campeonato.
+  tournamentId String   @map("tournament_id") @db.Char(26)
+  isCaptain    Boolean  @default(false) @map("is_captain")
+  joinedAt     DateTime @default(now()) @map("joined_at")
+
+  @@id([teamId, userId])
+  @@unique([tournamentId, userId])
+  @@index([userId])
+  @@map("team_members")
+}
+
+model Match {
+  id               String      @id @db.Char(26)
+  tournamentId     String      @map("tournament_id") @db.Char(26)
+  tournament       Tournament  @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  /// 0 = primeira rodada
+  round            Int         @db.TinyInt
+  position         Int         @db.SmallInt
+  team1Id          String?     @map("team1_id") @db.Char(26)
+  team1            Team?       @relation("MatchTeam1", fields: [team1Id], references: [id], onDelete: SetNull)
+  team2Id          String?     @map("team2_id") @db.Char(26)
+  team2            Team?       @relation("MatchTeam2", fields: [team2Id], references: [id], onDelete: SetNull)
+  /// Placar da série (jogos vencidos)
+  score1           Int?        @db.TinyInt
+  score2           Int?        @db.TinyInt
+  winnerTeamId     String?     @map("winner_team_id") @db.Char(26)
+  status           MatchStatus @default(PENDING)
+  reportedByTeamId String?     @map("reported_by_team_id") @db.Char(26)
+  reportedAt       DateTime?   @map("reported_at")
+  completedAt      DateTime?   @map("completed_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  @@unique([tournamentId, round, position])
+  @@index([team1Id])
+  @@index([team2Id])
+  @@map("matches")
+}
+
+/// Pontos de ranking. Cada campeonato encerrado gera uma linha por jogador;
+/// se o resultado mudar, as linhas do campeonato são refeitas (premiação reversível).
+/// Linhas sem tournamentId e com legacyKey vêm do app antigo (Temporada 0).
+model RankingAward {
+  id           String      @id @db.Char(26)
+  seasonId     String      @map("season_id") @db.Char(26)
+  season       Season      @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  tournamentId String?     @map("tournament_id") @db.Char(26)
+  tournament   Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  userId       String?     @map("user_id") @db.Char(26)
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Chave do nome no app antigo (minúsculas), para jogadores sem conta
+  legacyKey    String?     @map("legacy_key") @db.VarChar(255)
+  displayName  String      @map("display_name") @db.VarChar(100)
+  points       Decimal     @db.Decimal(8, 1)
+  tournaments  Int         @default(1)
+  createdAt    DateTime    @default(now()) @map("created_at")
+
+  @@index([seasonId])
+  @@index([tournamentId])
+  @@index([userId])
+  @@map("ranking_awards")
 }
 
 // ───────────────────────────── Transversal ─────────────────────────────

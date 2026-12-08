@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { GuestOnly, Layout, RequireAuth } from './components/Layout';
+import { AdminSeasonsPage } from './pages/admin/AdminSeasonsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
@@ -11,13 +12,21 @@ import { HomePage } from './pages/HomePage';
 import { PrivacyPage, TermsPage } from './pages/LegalPages';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
+import { RankingPage } from './pages/RankingPage';
 import { SettingsPage } from './pages/profile/SettingsPage';
+import { BracketLivePage } from './pages/tournaments/BracketLivePage';
+import { CreateTournamentPage } from './pages/tournaments/CreateTournamentPage';
+import { TournamentPage } from './pages/tournaments/TournamentPage';
+import { TournamentsPage } from './pages/tournaments/TournamentsPage';
 
-// Novas áreas de cada fase entram aqui: /campeonatos (Fase 3), /feed (Fase 4)...
+// Novas áreas de cada fase entram aqui: /feed (Fase 4)...
 export function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* Sem menus: para capturar na live */}
+        <Route path="/campeonatos/:id/chave" element={<BracketLivePage />} />
+
         <Route element={<Layout />}>
           <Route path="/" element={<HomePage />} />
 
@@ -49,6 +58,18 @@ export function App() {
             }
           />
 
+          <Route path="/campeonatos" element={<TournamentsPage />} />
+          <Route
+            path="/campeonatos/novo"
+            element={
+              <RequireAuth>
+                <CreateTournamentPage />
+              </RequireAuth>
+            }
+          />
+          <Route path="/campeonatos/:id" element={<TournamentPage />} />
+          <Route path="/ranking" element={<RankingPage />} />
+
           <Route path="/u/:gamertag" element={<ProfilePage />} />
           <Route
             path="/configuracoes"
@@ -63,6 +84,15 @@ export function App() {
             element={
               <RequireAuth admin>
                 <AdminUsersPage />
+              </RequireAuth>
+            }
+          />
+
+          <Route
+            path="/admin/temporadas"
+            element={
+              <RequireAuth admin>
+                <AdminSeasonsPage />
               </RequireAuth>
             }
           />
