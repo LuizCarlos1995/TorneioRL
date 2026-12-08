@@ -1,8 +1,9 @@
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { PLATFORM_LABELS, RL_RANK_LABELS, ROLE_LABELS } from '@camprl/shared';
+import { PostList } from '../../components/feed/PostList';
 import { Avatar, Button, Spinner } from '../../components/ui';
-import { api, ApiError } from '../../lib/api';
+import { api, ApiError, feedApi } from '../../lib/api';
 import { useMe } from '../../lib/auth';
 
 const dateFmt = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' });
@@ -85,6 +86,13 @@ export function ProfilePage() {
           </p>
         </div>
       </div>
+
+      <h2 className="mb-4 mt-10 text-lg font-semibold">Posts</h2>
+      <PostList
+        queryKey={['user-posts', profile.gamertag.toLowerCase()]}
+        fetchPage={(cursor) => feedApi.userPosts(profile.gamertag, cursor)}
+        empty={isMe ? 'Você ainda não postou nada.' : 'Nenhum post ainda.'}
+      />
     </div>
   );
 }

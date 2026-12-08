@@ -102,6 +102,22 @@ Acesse **http://localhost:5173**. O selo no topo mostra se a API e o banco estã
 
 O script é idempotente (rodar de novo substitui a importação, sem duplicar) e confere se o total de jogadores e pontos bate com a origem.
 
+## Feed e vídeos (Fase 4)
+
+- **Feed da comunidade** (**/feed**): posts com texto (até 2000 caracteres) e até 4 imagens **ou** 1 vídeo. Rolagem infinita com paginação por cursor. Cada post tem página própria (**/p/:id**) e aparece no perfil do autor.
+- **Vídeos incorporados:** basta colar o link para o player aparecer no post. Aceitos:
+  - YouTube (vídeos, Shorts e lives), tocado via `youtube-nocookie.com`;
+  - Twitch (clipes e vídeos/VODs);
+  - Streamable.
+
+  Medal e Kick ficaram de fora por enquanto, porque não há documentação oficial estável do formato de incorporação. A URL é validada contra uma lista fixa de domínios, e título e miniatura vêm do oEmbed (YouTube e Streamable). O player só carrega depois do clique, dentro de um `iframe` com `sandbox`, então nenhum cookie de terceiro é criado antes disso.
+
+- **Imagens:** JPEG, PNG, WebP ou GIF de até 8 MB. O servidor redimensiona (máx. 1600 px), converte para WebP e **remove os metadados (EXIF/GPS)**. Por enquanto as imagens ficam no disco, na pasta `UPLOAD_DIR` (padrão `apps/api/uploads/`, fora do Git), e são servidas em `/api/media`. A troca por Cloudflare R2 fica isolada em `src/lib/storage.ts`.
+- **Posts automáticos de campeonatos:** criar, iniciar e encerrar um campeonato publica no feed. Se o organizador corrigir a final, o post do campeão é reescrito. Se reabrir a final, o post some.
+- **Editar e apagar:** o autor edita o texto e apaga o post. Moderadores apagam qualquer post, e a remoção fica registrada na auditoria. Excluir a conta apaga os posts e as imagens.
+- **Limites:** 10 posts e 30 uploads a cada 10 minutos por usuário.
+- **CSP:** o build de produção injeta uma Content-Security-Policy que só permite iframes dos provedores de vídeo aceitos.
+
 ## Scripts (na pasta `v2/`)
 
 | Script                                                | O que faz                                    |
@@ -125,7 +141,7 @@ O CI (`.github/workflows/v2-ci.yml`) roda formatação, lint, tipos e build em t
 | 1. Fundação         | Monorepo, TS, lint, CI, Prisma, health check                                 | ✅ local (deploy na nuvem adiado)               |
 | 2. Identidade       | Cadastro/login (e-mail + Discord), perfis, papéis, LGPD                      | ✅ local (e-mail real e avatar no R2 pendentes) |
 | 3. Campeonatos v2   | Múltiplos torneios, times 1v1/2v2/3v3, temporadas, migração do ranking atual | ✅ local                                        |
-| 4. Feed e embeds    | Posts com imagens e vídeos (YouTube/Twitch/Kick/Medal)                       | ⏳                                              |
+| 4. Feed e embeds    | Posts com imagens e vídeos (YouTube/Twitch/Streamable), posts de campeonatos | ✅ local (imagens no R2 pendentes)              |
 | 5. Interações       | Curtidas, comentários, seguir, notificações                                  | ⏳                                              |
 | 6. Moderação e beta | Denúncias, rate limit, auditoria, segurança                                  | ⏳                                              |
 | 7. Evolução         | Upload de clipes, tempo real, busca, app móvel                               | ⏳                                              |

@@ -14,6 +14,8 @@ import {
   userWithProfile,
 } from '../auth/auth.service';
 import { clearSessionCookie, revokeAllSessions } from '../auth/session.service';
+import { cursorOf } from '../posts/posts.routes';
+import { deleteUserImageFiles, listPosts } from '../posts/posts.service';
 import { toMe, toPublicProfile } from './users.serializers';
 
 /** Perfis públicos: /api/users/:gamertag */
@@ -31,6 +33,22 @@ usersRouter.get(
       throw new AppError(404, 'Jogador não encontrado.', 'NOT_FOUND');
     }
     res.json(toPublicProfile(profile.user));
+  }),
+);
+
+usersRouter.get(
+  '/:gamertag/posts',
+  asyncHandler(async (req, res) => {
+    const profile = await prisma.profile.findUnique({
+      where: { gamertag: String(req.params.gamertag) },
+      include: { user: true },
+    });
+    if (!profile || profile.user.status !== 'ACTIVE' || !profile.user.termsAcceptedAt) {
+      throw new AppError(404, 'Jogador não encontrado.', 'NOT_FOUND');
+    }
+    res.json(
+      await listPosts({ viewer: req.auth?.user, cursor: cursorOf(req), authorId: profile.userId }),
+    );
   }),
 );
 
@@ -138,8 +156,11 @@ meRouter.delete(
       throw new AppError(400, 'A senha está incorreta.', 'INVALID_PASSWORD');
     }
 
-    // onDelete: Cascade remove perfil, sessões, vínculos OAuth e tokens.
+    // onDelete: Cascade remove perfil, sessões, vínculos OAuth, tokens, posts e pontos.
+    // Os arquivos de imagem saem do disco logo depois.
+    const removeImageFiles = await deleteUserImageFiles(user.id);
     await prisma.user.delete({ where: { id: user.id } });
+    await removeImageFiles().catch(() => undefined);
     // O registro de auditoria guarda só o id (sem dados pessoais).
     await audit({ actorId: null, action: 'user.deleted', targetType: 'user', targetId: user.id });
 

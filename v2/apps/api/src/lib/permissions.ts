@@ -10,6 +10,7 @@ const ROLE_RANK: Record<Role, number> = { MEMBER: 0, MODERATOR: 1, ADMIN: 2 };
 const ACTIONS = {
   'admin.users.list': 'ADMIN',
   'admin.users.changeRole': 'ADMIN',
+  'posts.moderate': 'MODERATOR',
   'seasons.manage': 'ADMIN',
   'tournaments.create': 'MODERATOR',
   /** Gerenciar campeonatos de outros organizadores. */

@@ -102,6 +102,9 @@ export function Layout() {
               <NavLink to="/" end className={navLink}>
                 Início
               </NavLink>
+              <NavLink to="/feed" className={navLink}>
+                Feed
+              </NavLink>
               <NavLink to="/campeonatos" className={navLink}>
                 Campeonatos
               </NavLink>

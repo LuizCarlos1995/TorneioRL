@@ -9,6 +9,8 @@ import { verifyOrigin } from './middlewares/security';
 import { adminRouter } from './modules/admin/admin.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { mediaFiles, mediaRouter } from './modules/posts/media.routes';
+import { postsRouter } from './modules/posts/posts.routes';
 import { rankingRouter, seasonsRouter } from './modules/seasons/seasons.routes';
 import { tournamentsRouter } from './modules/tournaments/tournaments.routes';
 import { meRouter, usersRouter } from './modules/users/users.routes';
@@ -36,6 +38,10 @@ export function createApp() {
   app.use(cookieParser());
 
   app.use('/api/health', healthRouter);
+  // Imagens públicas (antes da sessão: não precisam de cookie).
+  app.use('/api/media', (req, res, next) =>
+    req.method === 'GET' ? mediaFiles(req, res, next) : next(),
+  );
 
   app.use('/api', verifyOrigin, loadSession);
   app.use('/api/auth', authRouter);
@@ -45,6 +51,8 @@ export function createApp() {
   app.use('/api/tournaments', tournamentsRouter);
   app.use('/api/seasons', seasonsRouter);
   app.use('/api/ranking', rankingRouter);
+  app.use('/api/posts', postsRouter);
+  app.use('/api/media', mediaRouter);
 
   app.use('/api', notFoundHandler);
   app.use(errorHandler);

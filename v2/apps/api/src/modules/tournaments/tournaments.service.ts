@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { Prisma, User } from '@prisma/client';
 import {
+  TEAM_SIZE_LABELS,
   computeTeamPoints,
   nextPowerOfTwo,
   validateSeriesScore,
@@ -19,6 +20,7 @@ import { AppError } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { canManageTournament } from '../../lib/permissions';
 import { prisma } from '../../lib/prisma';
+import { removeTournamentPost, upsertTournamentPost } from '../posts/posts.service';
 import { BracketEngine, type EngineMatch } from './bracket-engine';
 
 type Tx = Prisma.TransactionClient;
@@ -82,14 +84,23 @@ function assertManager(actor: Actor, t: FullTournament) {
 export async function createTournament(actor: Actor, raw: CreateTournamentInput) {
   const input = createTournamentSchema.parse(raw);
   const season = await prisma.season.findFirst({ where: { isActive: true } });
-  const t = await prisma.tournament.create({
-    data: {
-      id: newId(),
-      ...input,
-      startsAt: input.startsAt ? new Date(input.startsAt) : null,
-      organizerId: actor.id,
-      seasonId: season?.id ?? null,
-    },
+  const t = await prisma.$transaction(async (tx) => {
+    const created = await tx.tournament.create({
+      data: {
+        id: newId(),
+        ...input,
+        startsAt: input.startsAt ? new Date(input.startsAt) : null,
+        organizerId: actor.id,
+        seasonId: season?.id ?? null,
+      },
+    });
+    await upsertTournamentPost(
+      tx,
+      created,
+      'CREATED',
+      `🏆 Inscrições abertas: ${created.name} — ${TEAM_SIZE_LABELS[input.teamSize]}, melhor de ${input.bestOf}, ${input.maxTeams} vagas.`,
+    );
+    return created;
   });
   await audit({
     actorId: actor.id,
@@ -312,6 +323,12 @@ export async function startTournament(actor: Actor, id: string) {
       where: { id },
       data: { status: 'IN_PROGRESS', startedAt: new Date(), bracketSize },
     });
+    await upsertTournamentPost(
+      tx,
+      t,
+      'STARTED',
+      `⚔️ Chave sorteada em ${t.name}! ${order.length} ${t.teamSize === 1 ? 'jogadores' : 'times'} na disputa. Boa sorte!`,
+    );
     await audit(
       {
         actorId: actor.id,
@@ -376,6 +393,23 @@ async function commit(tx: Tx, t: FullTournament, engine: BracketEngine) {
         }
       : { status: 'IN_PROGRESS', championTeamId: null, finishedAt: null },
   });
+
+  // Post de campeão acompanha o resultado: corrigido, é reescrito; reaberto, sai do feed.
+  if (finished && final.winnerTeamId) {
+    const champion = t.teams.find((team) => team.id === final.winnerTeamId);
+    const members =
+      t.teamSize > 1 && champion
+        ? ` (${champion.members.map((m) => m.user.profile?.gamertag ?? '').join(', ')})`
+        : '';
+    await upsertTournamentPost(
+      tx,
+      t,
+      'FINISHED',
+      `🥇 ${champion?.name ?? 'Temos um campeão'}${members} é campeão de ${t.name}!`,
+    );
+  } else {
+    await removeTournamentPost(tx, t.id, 'FINISHED');
+  }
 
   // Premiação reversível: sempre refeita a partir do resultado atual.
   await tx.rankingAward.deleteMany({ where: { tournamentId: t.id } });
