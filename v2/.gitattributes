@@ -1,0 +1,2 @@
+# Mantém LF em todos os arquivos da v2 (Prettier/EditorConfig usam LF; evita conversão para CRLF no Windows).
+* text=auto eol=lf

@@ -1,0 +1,16 @@
+{
+  "name": "@camprl/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tipos, schemas de validação (Zod) e regras de negócio puras compartilhadas entre web e api",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^3.24.1"
+  }
+}
