@@ -1,0 +1,32 @@
+import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { ZodError } from 'zod';
+import { AppError } from '../lib/errors';
+import { logger } from '../lib/logger';
+
+export const notFoundHandler: RequestHandler = (_req, res) => {
+  res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Rota não encontrada.' } });
+};
+
+// Mesmo princípio do app atual: erros esperados (4xx) chegam ao usuário com a
+// mensagem original; erros inesperados viram 500 genérico e são registrados no log.
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  if (err instanceof AppError) {
+    res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    return;
+  }
+
+  if (err instanceof ZodError) {
+    res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'Dados inválidos.', details: err.flatten() },
+    });
+    return;
+  }
+
+  if (err?.type === 'entity.parse.failed') {
+    res.status(400).json({ error: { code: 'INVALID_JSON', message: 'Requisição inválida.' } });
+    return;
+  }
+
+  logger.error({ err, method: req.method, url: req.originalUrl }, 'Erro não tratado');
+  res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Erro interno do servidor.' } });
+};

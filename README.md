@@ -8,6 +8,8 @@
 
 > 🖼️ *Screenshot / GIF da aplicação em uso — em breve.*
 
+> 🚀 **Em evolução:** a próxima versão — uma rede social da comunidade de Rocket League (campeonatos, clipes, feed e interações) — está sendo construída em [`v2/`](./v2/README.md). Este app continua funcionando normalmente até a v2 alcançar paridade.
+
 ## Índice
 
 - [Sobre o projeto](#sobre-o-projeto)

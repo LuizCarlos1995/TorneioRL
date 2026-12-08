@@ -1,0 +1,29 @@
+// Schema do banco da v2. Os modelos entram fase a fase:
+//   Fase 2: users, profiles, sessions, roles
+//   Fase 3: tournaments, registrations, teams, matches, seasons, ranking_entries
+//   Fase 4+: posts, post_media, comments, reactions, follows, notifications, reports, audit_log
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+/// Registro de ações sensíveis (moderação, admin, mudanças de resultado).
+/// Transversal a todos os módulos, por isso já nasce na fundação.
+model AuditLog {
+  id         String   @id @db.Char(26) // ULID: ordenável por tempo, não sequencial
+  actorId    String?  @map("actor_id") @db.Char(26) // usuário que agiu (null = sistema)
+  action     String   @db.VarChar(64) // ex.: "tournament.match.result_changed"
+  targetType String   @map("target_type") @db.VarChar(32)
+  targetId   String   @map("target_id") @db.VarChar(64)
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt])
+  @@map("audit_log")
+}
