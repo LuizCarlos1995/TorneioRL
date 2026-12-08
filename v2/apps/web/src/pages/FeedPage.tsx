@@ -133,7 +133,7 @@ export function FeedPage() {
 
       <aside className="hidden flex-col gap-4 lg:flex">
         <div className="sticky top-20 flex flex-col gap-4">
-          <WhoToFollow />
+          {!me?.suspension && <WhoToFollow />}
           <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm">
             <h2 className="font-semibold">🤝 Procurando time?</h2>
             <p className="mt-1 text-slate-400">

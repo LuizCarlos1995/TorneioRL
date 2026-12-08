@@ -52,17 +52,20 @@ enum TokenType {
 }
 
 model User {
-  id              String     @id @db.Char(26)
-  email           String     @unique @db.VarChar(254)
-  emailVerifiedAt DateTime?  @map("email_verified_at")
+  id               String     @id @db.Char(26)
+  email            String     @unique @db.VarChar(254)
+  emailVerifiedAt  DateTime?  @map("email_verified_at")
   /// null quando a conta só entra via Discord
-  passwordHash    String?    @map("password_hash") @db.VarChar(255)
-  role            Role       @default(MEMBER)
-  status          UserStatus @default(ACTIVE)
+  passwordHash     String?    @map("password_hash") @db.VarChar(255)
+  role             Role       @default(MEMBER)
+  status           UserStatus @default(ACTIVE)
   /// Aceite dos termos + confirmação de idade mínima (LGPD). null = cadastro incompleto (ex.: veio do Discord)
-  termsAcceptedAt DateTime?  @map("terms_accepted_at")
-  createdAt       DateTime   @default(now()) @map("created_at")
-  updatedAt       DateTime   @updatedAt @map("updated_at")
+  termsAcceptedAt  DateTime?  @map("terms_accepted_at")
+  /// Suspensão temporária (só leitura até a data). Banimento definitivo usa status = BANNED.
+  suspendedUntil   DateTime?  @map("suspended_until")
+  suspensionReason String?    @map("suspension_reason") @db.VarChar(300)
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
 
   profile       Profile?
   sessions      Session[]
@@ -80,6 +83,10 @@ model User {
   followers            Follow[]       @relation("Following")
   notifications        Notification[] @relation("NotificationRecipient")
   notificationsSent    Notification[] @relation("NotificationActor")
+  reportsMade          Report[]       @relation("Reporter")
+  reportsReceived      Report[]       @relation("ReportedUser")
+  blocking             Block[]        @relation("Blocker")
+  blockedBy            Block[]        @relation("Blocked")
 
   @@map("users")
 }
@@ -348,6 +355,8 @@ model Post {
   /// Exclusão lógica: o conteúdo some do feed mas fica para a moderação (Fase 6)
   deletedAt       DateTime?        @map("deleted_at")
   deletedById     String?          @map("deleted_by_id") @db.Char(26)
+  /// Escondido automaticamente por denúncias até a moderação decidir
+  hiddenAt        DateTime?        @map("hidden_at")
   /// Contadores desnormalizados, atualizados na mesma transação da curtida/comentário
   likeCount       Int              @default(0) @map("like_count")
   commentCount    Int              @default(0) @map("comment_count")
@@ -412,6 +421,7 @@ model Comment {
   createdAt     DateTime       @default(now()) @map("created_at")
   deletedAt     DateTime?      @map("deleted_at")
   deletedById   String?        @map("deleted_by_id") @db.Char(26)
+  hiddenAt      DateTime?      @map("hidden_at")
   notifications Notification[]
 
   @@index([postId, parentId, id])
@@ -437,14 +447,18 @@ enum NotificationType {
   COMMENT_REPLY
   FOLLOW
   MENTION
+  CONTENT_REMOVED
+  REPORT_RESOLVED
 }
 
 model Notification {
   id          String           @id @db.Char(26)
   recipientId String           @map("recipient_id") @db.Char(26)
   recipient   User             @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
-  actorId     String           @map("actor_id") @db.Char(26)
-  actor       User             @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+  /// null = aviso da moderação (quem moderou não é identificado)
+  actorId     String?          @map("actor_id") @db.Char(26)
+  actor       User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+  message     String?          @db.VarChar(300)
   type        NotificationType
   postId      String?          @map("post_id") @db.Char(26)
   post        Post?            @relation(fields: [postId], references: [id], onDelete: Cascade)
@@ -457,6 +471,73 @@ model Notification {
   @@index([recipientId, readAt])
   @@index([actorId, type])
   @@map("notifications")
+}
+
+// ───────────────────────────── Moderação (Fase 6) ─────────────────────────────
+
+enum ReportTarget {
+  POST
+  COMMENT
+  USER
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  HATE
+  SEXUAL
+  SCAM
+  CHEATING
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+}
+
+enum ModerationAction {
+  DISMISS
+  REMOVE
+}
+
+/// Denúncia. Quem denunciou nunca é mostrado ao denunciado.
+model Report {
+  id           String            @id @db.Char(26)
+  /// null se quem denunciou excluiu a conta (a denúncia continua valendo)
+  reporterId   String?           @map("reporter_id") @db.Char(26)
+  reporter     User?             @relation("Reporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  targetType   ReportTarget      @map("target_type")
+  targetId     String            @map("target_id") @db.Char(26)
+  /// Dono do conteúdo (ou o perfil denunciado): base das sanções
+  targetUserId String?           @map("target_user_id") @db.Char(26)
+  targetUser   User?             @relation("ReportedUser", fields: [targetUserId], references: [id], onDelete: Cascade)
+  reason       ReportReason
+  details      String?           @db.VarChar(500)
+  status       ReportStatus      @default(OPEN)
+  action       ModerationAction?
+  note         String?           @db.VarChar(300)
+  resolvedById String?           @map("resolved_by_id") @db.Char(26)
+  resolvedAt   DateTime?         @map("resolved_at")
+  createdAt    DateTime          @default(now()) @map("created_at")
+
+  @@index([status, targetType, targetId])
+  @@index([reporterId, targetType, targetId])
+  @@index([targetUserId])
+  @@map("reports")
+}
+
+/// Bloqueio: some do feed e dos comentários um do outro e impede interação.
+model Block {
+  blockerId String   @map("blocker_id") @db.Char(26)
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String   @map("blocked_id") @db.Char(26)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
 }
 
 // ───────────────────────────── Transversal ─────────────────────────────

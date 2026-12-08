@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   changePasswordSchema,
   PLATFORM_LABELS,
@@ -12,8 +12,8 @@ import {
   type Platform,
   type RlRank,
 } from '@camprl/shared';
-import { Alert, Button, Card, SelectField, TextField } from '../../components/ui';
-import { api, type FieldErrors } from '../../lib/api';
+import { Alert, Avatar, Button, Card, SelectField, TextField } from '../../components/ui';
+import { api, socialApi, type FieldErrors } from '../../lib/api';
 import { useMe, useSetMe } from '../../lib/auth';
 import { errorInfo, validate } from '../../lib/forms';
 
@@ -206,6 +206,59 @@ function PasswordForm({ me }: { me: MeResponse }) {
   );
 }
 
+/** Pessoas bloqueadas, com opção de desbloquear. */
+function BlockedSection() {
+  const qc = useQueryClient();
+  const { data, isPending } = useQuery({ queryKey: ['blocks'], queryFn: socialApi.blocked });
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function unblock(gamertag: string) {
+    setBusy(gamertag);
+    try {
+      await socialApi.block(gamertag, false);
+      void qc.invalidateQueries({ queryKey: ['blocks'] });
+      void qc.invalidateQueries({ queryKey: ['profile', gamertag.toLowerCase()] });
+      void qc.invalidateQueries({ queryKey: ['feed'] });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card
+      title="Pessoas bloqueadas"
+      description="Quem você bloqueia não vê seus posts nem comentários, não pode te seguir, marcar ou responder, e não é avisado do bloqueio."
+    >
+      {isPending ? (
+        <p className="text-sm text-slate-500">Carregando...</p>
+      ) : !data?.users.length ? (
+        <p className="text-sm text-slate-500">
+          Você não bloqueou ninguém. Para bloquear, use o menu ⋯ no perfil da pessoa.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {data.users.map((u) => (
+            <li key={u.id} className="flex items-center gap-3">
+              <Avatar url={u.avatarUrl} name={u.gamertag} size={36} />
+              <Link to={`/u/${u.gamertag}`} className="flex-1 text-sm font-medium hover:underline">
+                @{u.gamertag}
+              </Link>
+              <Button
+                variant="secondary"
+                className="px-3 py-1 text-xs"
+                loading={busy === u.gamertag}
+                onClick={() => void unblock(u.gamertag)}
+              >
+                Desbloquear
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function PrivacySection({ me }: { me: MeResponse }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -304,6 +357,7 @@ export function SettingsPage() {
       )}
       <ProfileForm me={me} />
       <PasswordForm me={me} />
+      <BlockedSection />
       <PrivacySection me={me} />
     </div>
   );

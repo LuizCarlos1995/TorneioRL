@@ -8,6 +8,7 @@ import {
   type UserCard,
   type UserListPage,
 } from '@camprl/shared';
+import { hiddenUserIds } from '../../lib/blocks';
 import { AppError } from '../../lib/errors';
 import { prisma } from '../../lib/prisma';
 import type { AuthUser } from '../../types/express';
@@ -48,12 +49,34 @@ async function counts(userId: string) {
 export async function getProfilePage(gamertag: string, viewer: Viewer): Promise<ProfilePageDto> {
   const user = await findPublicUser(gamertag);
   const isSelf = viewer?.id === user.id;
-  const [stats, isFollowing, followsYou] = await Promise.all([
+  const other = viewer && !isSelf;
+  const [stats, isFollowing, followsYou, blocks] = await Promise.all([
     counts(user.id),
-    viewer && !isSelf ? isFollowingUser(viewer.id, user.id) : false,
-    viewer && !isSelf ? isFollowingUser(user.id, viewer.id) : false,
+    other ? isFollowingUser(viewer.id, user.id) : false,
+    other ? isFollowingUser(user.id, viewer.id) : false,
+    other
+      ? prisma.block.findMany({
+          where: {
+            OR: [
+              { blockerId: viewer.id, blockedId: user.id },
+              { blockerId: user.id, blockedId: viewer.id },
+            ],
+          },
+        })
+      : [],
   ]);
-  return { ...toPublicProfile(user), stats, viewer: { isSelf, isFollowing, followsYou } };
+  return {
+    ...toPublicProfile(user),
+    id: user.id,
+    stats,
+    viewer: {
+      isSelf,
+      isFollowing,
+      followsYou,
+      blocked: blocks.some((b) => b.blockerId === viewer?.id),
+      blockedBy: blocks.some((b) => b.blockedId === viewer?.id),
+    },
+  };
 }
 
 async function isFollowingUser(followerId: string, followingId: string) {
@@ -67,6 +90,9 @@ export async function follow(user: Pick<User, 'id'>, gamertag: string): Promise<
   const target = await findPublicUser(gamertag);
   if (target.id === user.id) {
     throw new AppError(400, 'Você não pode seguir a si mesmo.', 'SELF_FOLLOW');
+  }
+  if ((await hiddenUserIds(user.id)).includes(target.id)) {
+    throw new AppError(403, 'Não é possível seguir esta pessoa.', 'BLOCKED');
   }
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.follow.createMany({
@@ -170,7 +196,10 @@ export async function suggestions(me: AuthUser, limit = 5): Promise<Suggestion[]
   const followed = new Set(myFollows.map((f) => f.followingId));
 
   const candidates = await prisma.user.findMany({
-    where: { ...publicUser, id: { notIn: [me.id, ...followed] } },
+    where: {
+      ...publicUser,
+      id: { notIn: [me.id, ...followed, ...(await hiddenUserIds(me.id))] },
+    },
     include: { profile: true, _count: { select: { followers: true } } },
     orderBy: { id: 'desc' },
     take: 200,

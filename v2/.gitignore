@@ -6,3 +6,6 @@ dist/
 
 # Imagens enviadas em desenvolvimento (armazenamento local)
 uploads/
+
+# Backups locais do banco (npm run db:backup)
+backups/

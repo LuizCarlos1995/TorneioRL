@@ -162,6 +162,8 @@ export interface MeResponse {
   hasPassword: boolean;
   providers: string[];
   profile: PublicProfile;
+  /** Suspensão temporária em vigor: dá para ler, mas não postar nem interagir. */
+  suspension: { until: string; reason: string | null } | null;
 }
 
 export interface AuthProvidersResponse {
@@ -174,6 +176,7 @@ export interface AdminUserRow {
   gamertag: string;
   role: Role;
   status: 'ACTIVE' | 'BANNED';
+  suspendedUntil: string | null;
   emailVerified: boolean;
   createdAt: string;
 }

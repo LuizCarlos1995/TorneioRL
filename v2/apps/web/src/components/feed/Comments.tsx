@@ -6,6 +6,7 @@ import { feedApi } from '../../lib/api';
 import { useMe } from '../../lib/auth';
 import { errorInfo } from '../../lib/forms';
 import { timeAgo } from '../../lib/time';
+import { ReportButton } from '../moderation';
 import { RichText } from '../social';
 import { Avatar, Button, Spinner } from '../ui';
 
@@ -127,6 +128,13 @@ function CommentItem({
             <button onClick={onReply} className="font-semibold hover:text-slate-200">
               Responder
             </button>
+          )}
+          {me && me.id !== author.id && (
+            <ReportButton
+              targetType="COMMENT"
+              targetId={comment.id}
+              className="font-semibold hover:text-slate-200"
+            />
           )}
           {comment.viewer.canDelete && (
             <button

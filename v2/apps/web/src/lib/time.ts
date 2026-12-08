@@ -11,3 +11,10 @@ export function timeAgo(iso: string, now = Date.now()) {
   if (abs < 7 * 86_400) return rtf.format(Math.round(seconds / 86_400), 'day');
   return dateFmt.format(new Date(iso));
 }
+
+const dateTimeFmt = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+/** "11/12/2026, 16:24" (sem segundos). */
+export function formatDateTime(iso: string) {
+  return dateTimeFmt.format(new Date(iso));
+}

@@ -4,7 +4,7 @@ import { AppError } from '../../lib/errors';
 import { asyncHandler, authOf } from '../../lib/http';
 import { can } from '../../lib/permissions';
 import { prisma } from '../../lib/prisma';
-import { requireOnboarded } from '../../middlewares/auth';
+import { requireParticipant } from '../../middlewares/auth';
 import { summaryInclude, toDetail, toSummary } from './tournaments.serializers';
 import {
   answerReport,
@@ -66,7 +66,7 @@ tournamentsRouter.get(
 
 tournamentsRouter.post(
   '/',
-  requireOnboarded,
+  requireParticipant,
   asyncHandler(async (req, res) => {
     const { user } = authOf(req);
     if (!can(user, 'tournaments.create')) {
@@ -89,7 +89,7 @@ function action(
 ) {
   tournamentsRouter[method](
     path,
-    requireOnboarded,
+    requireParticipant,
     asyncHandler(async (req, res) => {
       await run(req);
       await sendDetail(req, res, idOf(req));

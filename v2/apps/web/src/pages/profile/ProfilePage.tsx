@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { PLATFORM_LABELS, RL_RANK_LABELS, ROLE_LABELS } from '@camprl/shared';
 import { PostList } from '../../components/feed/PostList';
+import { ProfileMenu } from '../../components/moderation';
 import { FollowButton } from '../../components/social';
 import { Avatar, Button, Spinner } from '../../components/ui';
 import { api, ApiError, feedApi } from '../../lib/api';
@@ -73,7 +74,12 @@ export function ProfilePage() {
               <Button variant="secondary">Editar perfil</Button>
             </Link>
           ) : (
-            <FollowButton gamertag={profile.gamertag} following={profile.viewer.isFollowing} />
+            <div className="flex items-center gap-2">
+              {!profile.viewer.blocked && !profile.viewer.blockedBy && (
+                <FollowButton gamertag={profile.gamertag} following={profile.viewer.isFollowing} />
+              )}
+              <ProfileMenu profile={profile} />
+            </div>
           )}
         </div>
 
@@ -109,11 +115,22 @@ export function ProfilePage() {
       </div>
 
       <h2 className="mb-4 mt-10 text-lg font-semibold">Posts</h2>
-      <PostList
-        queryKey={['user-posts', profile.gamertag.toLowerCase()]}
-        fetchPage={(cursor) => feedApi.userPosts(profile.gamertag, cursor)}
-        empty={isMe ? 'Você ainda não postou nada.' : 'Nenhum post ainda.'}
-      />
+      {profile.viewer.blocked ? (
+        <p className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-sm text-slate-400">
+          Você bloqueou @{profile.gamertag}. Os posts e comentários dessa pessoa não aparecem para
+          você, e ela não pode interagir com você.
+        </p>
+      ) : profile.viewer.blockedBy ? (
+        <p className="rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-sm text-slate-400">
+          Não é possível ver os posts deste perfil.
+        </p>
+      ) : (
+        <PostList
+          queryKey={['user-posts', profile.gamertag.toLowerCase()]}
+          fetchPage={(cursor) => feedApi.userPosts(profile.gamertag, cursor)}
+          empty={isMe ? 'Você ainda não postou nada.' : 'Nenhum post ainda.'}
+        />
+      )}
     </div>
   );
 }

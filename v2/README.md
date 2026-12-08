@@ -137,30 +137,62 @@ O script é idempotente (rodar de novo substitui a importação, sem duplicar) e
 - **Limites:** 120 curtidas, 30 comentários e 60 ações de seguir a cada 10 minutos por usuário.
 - **LGPD:** a exportação de dados inclui posts, comentários, curtidas e quem você segue. Ao excluir a conta, curtidas, comentários e vínculos de seguir somem, e os contadores dos posts afetados são recalculados.
 
+## Moderação e segurança (Fase 6)
+
+- **Denúncias:** posts, comentários e perfis têm "Denunciar" com motivos pensados para a comunidade de RL (spam, ofensa, ódio, conteúdo sexual, golpe/venda de conta, trapaça/boosting e outro). "Outro" exige uma explicação.
+  - A pessoa denunciada não sabe quem denunciou, e a fila de moderação também não mostra.
+  - Ninguém denuncia o próprio conteúdo nem repete uma denúncia ainda aberta. Limite de 20 denúncias por hora.
+- **Esconder automaticamente:** com 3 denúncias de pessoas diferentes, o conteúdo sai do ar até a moderação decidir.
+- **Fila de moderação** (`/moderacao`, moderador ou admin; o menu mostra quantas estão pendentes): denúncias agrupadas por conteúdo, com motivos, trechos escritos e o histórico das resolvidas.
+  - **Manter:** arquiva as denúncias e devolve o conteúdo ao ar se ele tinha sido escondido.
+  - **Remover:** apaga o post ou comentário.
+  - Em ambos os casos, o autor e quem denunciou recebem um aviso da "Moderação do Camp RL".
+  - Moderador não decide sobre o próprio conteúdo.
+- **Sanções** (pela fila, pelo menu ⋯ do perfil ou por Admin → Usuários):
+  - **Suspender** por 1, 3, 7 ou 30 dias. A conta fica só leitura: não posta, comenta, curte, segue, edita o perfil nem cria/entra em campeonatos. Ainda pode ler e denunciar, e vê um aviso com a data e o motivo.
+  - **Banir** (só admin): encerra todas as sessões na hora, impede o login e tira posts e perfil do ar.
+  - **Reativar** desfaz a suspensão; desfazer um banimento é só para admin.
+  - Ninguém aplica sanção em si mesmo nem em alguém com papel igual ou maior.
+- **Bloquear** (menu ⋯ do perfil, lista em Configurações): desfaz o seguir nos dois sentidos e esconde, também nos dois sentidos, posts, comentários, menções, notificações e sugestões. Quem foi bloqueado não consegue seguir, comentar nem curtir, e não é avisado do bloqueio.
+- **Anti-spam:**
+  - Até 5 links por post e 3 por comentário. Contas com menos de 24 h podem usar só 1.
+  - Repetir o mesmo post em 10 minutos ou o mesmo comentário em 2 minutos é recusado.
+  - Somam-se aos limites por usuário das fases anteriores (posts, curtidas, comentários, login).
+- **Auditoria** (`/admin/auditoria`, só admin): registro somente leitura de remoções, denúncias resolvidas, conteúdo escondido automaticamente, sanções, mudanças de papel, campeonatos e temporadas, com quem agiu e o motivo.
+- **Backups:** `npm run db:backup -w @camprl/api` gera `backups/camp_rl_v2-AAAAMMDD-HHMM.sql.gz` (horário UTC) com `mysqldump --single-transaction` e mantém os 14 mais recentes (`BACKUP_DIR`, `BACKUP_KEEP` e `MYSQLDUMP_PATH` no `.env`). A senha vai por variável de ambiente, não pela linha de comando.
+  - Para agendar todo dia às 4h no Windows: `schtasks /Create /SC DAILY /ST 04:00 /TN "CampRL backup" /TR "cmd /c cd /d <pasta>\v2 && npm run db:backup -w @camprl/api"`.
+  - Para restaurar: descompacte o `.sql.gz` (7-Zip, ou `gzip -d` no Git Bash) e rode `mysql -u root -p camp_rl_v2 < arquivo.sql`.
+- **Revisão de segurança:**
+  - Sessão em cookie httpOnly/SameSite, senhas com argon2, conferência de Origin nas requisições que alteram dados, CSP restrita e iframes de vídeo com sandbox.
+  - Entrada validada com Zod, permissões centralizadas em `can()` e checagem de autoria em toda edição ou remoção.
+  - Rate limit em login, cadastro, posts, comentários, curtidas, seguir, upload e denúncias.
+  - Monitoramento de erros (Sentry) fica para quando houver deploy, porque depende de criar uma conta.
+
 ## Scripts (na pasta `v2/`)
 
-| Script                                                | O que faz                                    |
-| ----------------------------------------------------- | -------------------------------------------- |
-| `npm run dev`                                         | API + web em modo desenvolvimento            |
-| `npm run build`                                       | Build de produção de todos os pacotes        |
-| `npm run typecheck`                                   | Checagem de tipos em todos os pacotes        |
-| `npm run lint`                                        | ESLint                                       |
-| `npm run format` / `format:check`                     | Prettier                                     |
-| `npm run db:generate`                                 | Gera o Prisma Client                         |
-| `npm run db:migrate`                                  | Cria/aplica migrations em desenvolvimento    |
-| `npm run user:role -w @camprl/api -- <email> <PAPEL>` | Define o papel de um usuário                 |
-| `npm run legacy:import -w @camprl/api`                | Importa o ranking do app atual (Temporada 0) |
+| Script                                                | O que faz                                       |
+| ----------------------------------------------------- | ----------------------------------------------- |
+| `npm run dev`                                         | API + web em modo desenvolvimento               |
+| `npm run build`                                       | Build de produção de todos os pacotes           |
+| `npm run typecheck`                                   | Checagem de tipos em todos os pacotes           |
+| `npm run lint`                                        | ESLint                                          |
+| `npm run format` / `format:check`                     | Prettier                                        |
+| `npm run db:generate`                                 | Gera o Prisma Client                            |
+| `npm run db:migrate`                                  | Cria/aplica migrations em desenvolvimento       |
+| `npm run user:role -w @camprl/api -- <email> <PAPEL>` | Define o papel de um usuário                    |
+| `npm run legacy:import -w @camprl/api`                | Importa o ranking do app atual (Temporada 0)    |
+| `npm run db:backup -w @camprl/api`                    | Backup do banco (.sql.gz, guarda os 14 últimos) |
 
 O CI (`.github/workflows/v2-ci.yml`) roda formatação, lint, tipos e build em todo PR que altera `v2/`.
 
 ## Roteiro
 
-| Fase                | Entrega                                                                      | Status                                          |
-| ------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
-| 1. Fundação         | Monorepo, TS, lint, CI, Prisma, health check                                 | ✅ local (deploy na nuvem adiado)               |
-| 2. Identidade       | Cadastro/login (e-mail + Discord), perfis, papéis, LGPD                      | ✅ local (e-mail real e avatar no R2 pendentes) |
-| 3. Campeonatos v2   | Múltiplos torneios, times 1v1/2v2/3v3, temporadas, migração do ranking atual | ✅ local                                        |
-| 4. Feed e embeds    | Posts com imagens e vídeos (YouTube/Twitch/Streamable), posts de campeonatos | ✅ local (imagens no R2 pendentes)              |
-| 5. Interações       | Curtidas, comentários, seguir, menções, notificações, "quem seguir"          | ✅ local                                        |
-| 6. Moderação e beta | Denúncias, rate limit, auditoria, segurança                                  | ⏳                                              |
-| 7. Evolução         | Upload de clipes, tempo real, busca, app móvel                               | ⏳                                              |
+| Fase                | Entrega                                                                      | Status                                              |
+| ------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------- |
+| 1. Fundação         | Monorepo, TS, lint, CI, Prisma, health check                                 | ✅ local (deploy na nuvem adiado)                   |
+| 2. Identidade       | Cadastro/login (e-mail + Discord), perfis, papéis, LGPD                      | ✅ local (e-mail real e avatar no R2 pendentes)     |
+| 3. Campeonatos v2   | Múltiplos torneios, times 1v1/2v2/3v3, temporadas, migração do ranking atual | ✅ local                                            |
+| 4. Feed e embeds    | Posts com imagens e vídeos (YouTube/Twitch/Streamable), posts de campeonatos | ✅ local (imagens no R2 pendentes)                  |
+| 5. Interações       | Curtidas, comentários, seguir, menções, notificações, "quem seguir"          | ✅ local                                            |
+| 6. Moderação e beta | Denúncias, fila, suspensão/banimento, bloqueio, anti-spam, auditoria, backup | ✅ local (Sentry e beta público dependem do deploy) |
+| 7. Evolução         | Upload de clipes, tempo real, busca, app móvel                               | ⏳                                                  |

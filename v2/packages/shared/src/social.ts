@@ -72,8 +72,17 @@ export interface ProfileStats {
 
 /** Perfil público com contadores e a relação com quem está vendo. */
 export interface ProfilePageDto extends PublicProfile {
+  id: string;
   stats: ProfileStats;
-  viewer: { isSelf: boolean; isFollowing: boolean; followsYou: boolean };
+  viewer: {
+    isSelf: boolean;
+    isFollowing: boolean;
+    followsYou: boolean;
+    /** Você bloqueou esta pessoa. */
+    blocked: boolean;
+    /** Esta pessoa bloqueou você: não dá para interagir. */
+    blockedBy: boolean;
+  };
 }
 
 export interface FollowResponse {
@@ -106,13 +115,19 @@ export const NOTIFICATION_TYPES = [
   'COMMENT_REPLY',
   'FOLLOW',
   'MENTION',
+  /** Avisos da moderação (sem autor visível). */
+  'CONTENT_REMOVED',
+  'REPORT_RESOLVED',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export interface NotificationDto {
   id: string;
   type: NotificationType;
-  actor: UserRef;
+  /** null nos avisos da moderação: quem moderou não é identificado. */
+  actor: UserRef | null;
+  /** Texto do aviso da moderação (motivo da remoção etc.). */
+  message: string | null;
   post: { id: string; excerpt: string } | null;
   comment: { id: string; excerpt: string } | null;
   read: boolean;

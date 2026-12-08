@@ -1,8 +1,10 @@
+import { formatDateTime } from '../lib/time';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, notificationsApi } from '../lib/api';
+import { api, moderationApi, notificationsApi } from '../lib/api';
 import { useMe } from '../lib/auth';
+import { hasRoleAtLeast } from '../lib/roles';
 import { Avatar, Button, Spinner } from './ui';
 
 /** Páginas acessíveis mesmo com o cadastro incompleto. */
@@ -62,6 +64,13 @@ function UserMenu() {
     return () => document.removeEventListener('mousedown', close);
   }, []);
 
+  const { data: pending } = useQuery({
+    queryKey: ['moderation', 'count'],
+    queryFn: moderationApi.openCount,
+    enabled: !!me && hasRoleAtLeast(me.role, 'MODERATOR'),
+    refetchInterval: 60_000,
+  });
+
   if (!me) return null;
 
   async function logout() {
@@ -71,6 +80,7 @@ function UserMenu() {
   }
 
   const item = 'block w-full px-4 py-2 text-left text-sm text-slate-200 hover:bg-slate-800';
+  const isMod = hasRoleAtLeast(me.role, 'MODERATOR');
   return (
     <div className="relative" ref={ref}>
       <button
@@ -94,8 +104,25 @@ function UserMenu() {
           <Link role="menuitem" className={item} to="/configuracoes">
             Configurações
           </Link>
+          {isMod && (
+            <Link
+              role="menuitem"
+              className={`${item} flex items-center justify-between`}
+              to="/moderacao"
+            >
+              Moderação
+              {!!pending?.open && (
+                <span className="rounded-full bg-red-500 px-1.5 text-xs font-bold text-white">
+                  {pending.open}
+                </span>
+              )}
+            </Link>
+          )}
           {me.role === 'ADMIN' && (
             <>
+              <Link role="menuitem" className={item} to="/admin/auditoria">
+                Auditoria
+              </Link>
               <Link role="menuitem" className={item} to="/admin/usuarios">
                 Usuários
               </Link>
@@ -189,6 +216,13 @@ export function Layout() {
         </NavLink>
       </nav>
 
+      {me?.suspension && (
+        <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-center text-sm text-red-200">
+          Sua conta está suspensa até <strong>{formatDateTime(me.suspension.until)}</strong>
+          {me.suspension.reason && <> ({me.suspension.reason})</>}. Até lá você pode ler, mas não
+          postar nem interagir.
+        </div>
+      )}
       {me && me.onboarded && !me.emailVerified && <VerifyEmailBanner />}
 
       <main className="flex-1">{isPending ? <Spinner /> : <Outlet />}</main>

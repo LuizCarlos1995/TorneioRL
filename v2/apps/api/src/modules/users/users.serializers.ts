@@ -28,5 +28,9 @@ export function toMe(user: AuthUser, providers: string[]): MeResponse {
     hasPassword: !!user.passwordHash,
     providers,
     profile: toPublicProfile(user),
+    suspension:
+      user.suspendedUntil && user.suspendedUntil.getTime() > Date.now()
+        ? { until: user.suspendedUntil.toISOString(), reason: user.suspensionReason }
+        : null,
   };
 }

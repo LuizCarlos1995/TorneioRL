@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ROLE_LABELS, ROLES, type Role } from '@camprl/shared';
+import { ROLE_LABELS, ROLES, type AdminUserRow, type Role } from '@camprl/shared';
+import { SanctionDialog } from '../../components/moderation';
 import { Alert, Spinner, TextField } from '../../components/ui';
 import { api } from '../../lib/api';
 import { useMe } from '../../lib/auth';
@@ -24,6 +25,7 @@ export function AdminUsersPage() {
   const [q, setQ] = useState('');
   const search = useDebounced(q.trim());
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [sanctioning, setSanctioning] = useState<AdminUserRow | null>(null);
 
   const { data, isPending, error } = useQuery({
     queryKey: ['admin-users', search],
@@ -44,7 +46,8 @@ export function AdminUsersPage() {
       <div>
         <h1 className="text-2xl font-bold">Usuários</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Promova moderadores e administradores. Toda alteração fica registrada no log de auditoria.
+          Promova moderadores e administradores, suspenda ou bana contas. Toda alteração fica
+          registrada na auditoria.
         </p>
       </div>
 
@@ -71,12 +74,15 @@ export function AdminUsersPage() {
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Desde</th>
                 <th className="px-4 py-3">Papel</th>
+                <th className="px-4 py-3">
+                  <span className="sr-only">Ações</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
               {data?.users.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
                     Nenhum usuário encontrado.
                   </td>
                 </tr>
@@ -99,10 +105,14 @@ export function AdminUsersPage() {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    {u.status === 'ACTIVE' ? (
-                      <span className="text-emerald-400">Ativo</span>
-                    ) : (
+                    {u.status === 'BANNED' ? (
                       <span className="text-red-400">Banido</span>
+                    ) : u.suspendedUntil ? (
+                      <span className="text-amber-300">
+                        Suspenso até {dateFmt.format(new Date(u.suspendedUntil))}
+                      </span>
+                    ) : (
+                      <span className="text-emerald-400">Ativo</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-slate-400">
@@ -126,11 +136,36 @@ export function AdminUsersPage() {
                       ))}
                     </select>
                   </td>
+                  <td className="px-4 py-3 text-right">
+                    {u.id !== me?.id && u.role !== 'ADMIN' && (
+                      <button
+                        className="rounded px-2 py-1 text-xs font-semibold text-amber-300 hover:bg-slate-800"
+                        onClick={() => setSanctioning(u)}
+                      >
+                        Sanções
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {sanctioning && (
+        <SanctionDialog
+          userId={sanctioning.id}
+          gamertag={sanctioning.gamertag}
+          current={{
+            banned: sanctioning.status === 'BANNED',
+            suspendedUntil: sanctioning.suspendedUntil,
+          }}
+          onClose={() => setSanctioning(null)}
+          onDone={() => {
+            setMsg({ kind: 'success', text: `Conta de @${sanctioning.gamertag} atualizada.` });
+            void qc.invalidateQueries({ queryKey: ['admin-users'] });
+          }}
+        />
       )}
     </div>
   );

@@ -7,7 +7,7 @@ import { asyncHandler, authOf } from '../../lib/http';
 import { newId } from '../../lib/ids';
 import { prisma } from '../../lib/prisma';
 import { storage, UPLOAD_ROOT } from '../../lib/storage';
-import { requireOnboarded } from '../../middlewares/auth';
+import { requireParticipant } from '../../middlewares/auth';
 import { userRateLimit } from '../../middlewares/security';
 
 const MAX_SIDE = 1600;
@@ -48,7 +48,7 @@ export const mediaRouter = Router();
 
 mediaRouter.post(
   '/images',
-  requireOnboarded,
+  requireParticipant,
   userRateLimit({
     limit: 30,
     windowMinutes: 10,

@@ -43,3 +43,32 @@ export function requireRole(minimum: Role): RequestHandler {
     next();
   };
 }
+
+const dateFmt = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+});
+
+/**
+ * Exige cadastro concluído e conta sem suspensão. Usado em tudo que publica ou
+ * interage (postar, comentar, curtir, seguir...). Suspensos continuam lendo.
+ */
+export const requireParticipant: RequestHandler = (req, res, next) => {
+  requireOnboarded(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    const until = req.auth?.user.suspendedUntil;
+    if (until && until.getTime() > Date.now()) {
+      return next(
+        new AppError(
+          403,
+          `Sua conta está suspensa até ${dateFmt.format(until)}. Até lá, você pode ler, mas não postar nem interagir.`,
+          'ACCOUNT_SUSPENDED',
+        ),
+      );
+    }
+    next();
+  });
+};

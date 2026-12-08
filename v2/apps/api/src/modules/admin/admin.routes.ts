@@ -38,6 +38,10 @@ adminRouter.get(
       gamertag: u.profile?.gamertag ?? '—',
       role: u.role,
       status: u.status,
+      suspendedUntil:
+        u.suspendedUntil && u.suspendedUntil.getTime() > Date.now()
+          ? u.suspendedUntil.toISOString()
+          : null,
       emailVerified: !!u.emailVerifiedAt,
       createdAt: u.createdAt.toISOString(),
     }));
