@@ -1,17 +1,40 @@
-import { healthResponseSchema, type HealthResponse } from '@camprl/shared';
+import {
+  healthResponseSchema,
+  type AdminUserRow,
+  type AuthProvidersResponse,
+  type ChangePasswordInput,
+  type DeleteAccountInput,
+  type HealthResponse,
+  type LoginInput,
+  type MeResponse,
+  type OnboardingInput,
+  type PublicProfile,
+  type RegisterInput,
+  type ResetPasswordInput,
+  type Role,
+  type UpdateProfileInput,
+} from '@camprl/shared';
+
+export type FieldErrors = Record<string, string[] | undefined>;
 
 /** Erro vindo da API, com a mensagem pronta para mostrar ao usuário. */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly code = 'ERROR',
+    public readonly fields: FieldErrors = {},
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
-async function request(path: string, init?: RequestInit): Promise<unknown> {
+interface ErrorBody {
+  error?: { code?: string; message?: string; fields?: FieldErrors };
+}
+
+async function request<T>(path: string, init?: RequestInit & { allow503?: boolean }): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -20,20 +43,60 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
       credentials: 'include',
     });
   } catch {
-    throw new ApiError(0, 'Sem conexão com o servidor.');
+    throw new ApiError(0, 'Sem conexão com o servidor.', 'NETWORK');
   }
 
+  if (res.status === 204) return undefined as T;
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok && res.status !== 503) {
-    const message =
-      (body as { error?: { message?: string } } | null)?.error?.message ??
-      `Erro na requisição (${res.status}).`;
-    throw new ApiError(res.status, message);
+
+  if (!res.ok && !(init?.allow503 && res.status === 503)) {
+    const err = (body as ErrorBody | null)?.error;
+    throw new ApiError(
+      res.status,
+      err?.message ?? `Erro na requisição (${res.status}).`,
+      err?.code,
+      err?.fields,
+    );
   }
-  return body;
+  return body as T;
 }
 
-export async function getHealth(): Promise<HealthResponse> {
-  // A resposta é validada com o mesmo schema usado pela API (packages/shared).
-  return healthResponseSchema.parse(await request('/health'));
-}
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+export const api = {
+  health: async (): Promise<HealthResponse> =>
+    healthResponseSchema.parse(await request('/health', { allow503: true })),
+
+  // Autenticação
+  providers: () => request<AuthProvidersResponse>('/auth/providers'),
+  me: () => request<MeResponse>('/auth/me'),
+  register: (input: RegisterInput) => request<MeResponse>('/auth/register', json('POST', input)),
+  login: (input: LoginInput) => request<MeResponse>('/auth/login', json('POST', input)),
+  logout: () => request<void>('/auth/logout', json('POST')),
+  onboarding: (input: OnboardingInput) =>
+    request<MeResponse>('/auth/onboarding', json('POST', input)),
+  verifyEmail: (token: string) =>
+    request<{ message: string }>('/auth/verify-email', json('POST', { token })),
+  resendVerification: () => request<{ message: string }>('/auth/resend-verification', json('POST')),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/forgot-password', json('POST', { email })),
+  resetPassword: (input: ResetPasswordInput) =>
+    request<{ message: string }>('/auth/reset-password', json('POST', input)),
+
+  // Perfis e conta
+  profile: (gamertag: string) => request<PublicProfile>(`/users/${encodeURIComponent(gamertag)}`),
+  updateProfile: (input: UpdateProfileInput) =>
+    request<MeResponse>('/me/profile', json('PATCH', input)),
+  changePassword: (input: ChangePasswordInput) =>
+    request<{ message: string }>('/me/password', json('POST', input)),
+  deleteAccount: (input: DeleteAccountInput) => request<void>('/me', json('DELETE', input)),
+
+  // Administração
+  adminUsers: (q: string) =>
+    request<{ users: AdminUserRow[] }>(`/admin/users?q=${encodeURIComponent(q)}`),
+  changeRole: (userId: string, role: Role) =>
+    request<{ id: string; role: Role }>(`/admin/users/${userId}/role`, json('PATCH', { role })),
+};

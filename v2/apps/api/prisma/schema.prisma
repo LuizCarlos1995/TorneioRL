@@ -12,6 +12,126 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ───────────────────────────── Identidade (Fase 2) ─────────────────────────────
+
+enum Role {
+  MEMBER
+  MODERATOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BANNED
+}
+
+enum Platform {
+  EPIC
+  STEAM
+  PLAYSTATION
+  XBOX
+  SWITCH
+}
+
+enum RlRank {
+  UNRANKED
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+  DIAMOND
+  CHAMPION
+  GRAND_CHAMPION
+  SUPERSONIC_LEGEND
+}
+
+enum TokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+model User {
+  id              String     @id @db.Char(26)
+  email           String     @unique @db.VarChar(254)
+  emailVerifiedAt DateTime?  @map("email_verified_at")
+  /// null quando a conta só entra via Discord
+  passwordHash    String?    @map("password_hash") @db.VarChar(255)
+  role            Role       @default(MEMBER)
+  status          UserStatus @default(ACTIVE)
+  /// Aceite dos termos + confirmação de idade mínima (LGPD). null = cadastro incompleto (ex.: veio do Discord)
+  termsAcceptedAt DateTime?  @map("terms_accepted_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  profile       Profile?
+  sessions      Session[]
+  oauthAccounts OAuthAccount[]
+  tokens        UserToken[]
+
+  @@map("users")
+}
+
+model Profile {
+  userId      String    @id @map("user_id") @db.Char(26)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Único e sem diferenciar maiúsculas (collation padrão do MySQL é case-insensitive)
+  gamertag    String    @unique @db.VarChar(32)
+  displayName String?   @map("display_name") @db.VarChar(50)
+  platform    Platform?
+  rlRank      RlRank?   @map("rl_rank")
+  region      String?   @db.VarChar(32)
+  bio         String?   @db.VarChar(280)
+  avatarUrl   String?   @map("avatar_url") @db.VarChar(512)
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("profiles")
+}
+
+/// Sessão de login. O id é o SHA-256 do token do cookie: vazar o banco não vaza sessões válidas.
+model Session {
+  id         String   @id @db.Char(64)
+  userId     String   @map("user_id") @db.Char(26)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  userAgent  String?  @map("user_agent") @db.VarChar(255)
+  ip         String?  @db.VarChar(45)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model OAuthAccount {
+  id                String   @id @db.Char(26)
+  provider          String   @db.VarChar(20)
+  providerAccountId String   @map("provider_account_id") @db.VarChar(64)
+  userId            String   @map("user_id") @db.Char(26)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+/// Tokens de uso único (verificação de e-mail, redefinição de senha). O id é o SHA-256 do token.
+model UserToken {
+  id        String    @id @db.Char(64)
+  userId    String    @map("user_id") @db.Char(26)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      TokenType
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, type])
+  @@map("user_tokens")
+}
+
+// ───────────────────────────── Transversal ─────────────────────────────
+
 /// Registro de ações sensíveis (moderação, admin, mudanças de resultado).
 /// Transversal a todos os módulos, por isso já nasce na fundação.
 model AuditLog {

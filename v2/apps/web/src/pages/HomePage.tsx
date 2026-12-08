@@ -1,5 +1,7 @@
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { getHealth } from '../lib/api';
+import { api } from '../lib/api';
+import { useMe } from '../lib/auth';
 
 const FEATURES = [
   {
@@ -18,7 +20,7 @@ const FEATURES = [
 function ApiStatus() {
   const { data, isPending, isError, error } = useQuery({
     queryKey: ['health'],
-    queryFn: getHealth,
+    queryFn: api.health,
     refetchInterval: 15_000,
   });
 
@@ -49,9 +51,13 @@ function ApiStatus() {
   );
 }
 
+const ctaBase = 'rounded-lg px-5 py-2.5 font-semibold transition-colors';
+
 export function HomePage() {
+  const { data: me } = useMe();
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col items-center justify-center gap-10 px-4 py-16 text-center">
+    <div className="mx-auto flex max-w-4xl flex-col items-center gap-10 px-4 py-16 text-center">
       <div className="flex flex-col items-center gap-4">
         <span className="text-5xl" aria-hidden="true">
           🏆
@@ -61,8 +67,35 @@ export function HomePage() {
           <span className="text-brand-orange">League</span>
         </h1>
         <p className="max-w-xl text-lg text-slate-400">
-          A casa da comunidade de Rocket League. Estamos construindo algo novo — em breve.
+          {me
+            ? `Bem-vindo de volta, ${me.profile.displayName ?? me.profile.gamertag}! Feed e campeonatos chegam nas próximas versões.`
+            : 'A casa da comunidade de Rocket League. Crie sua conta e garanta sua gamertag.'}
         </p>
+        <div className="flex flex-wrap justify-center gap-3">
+          {me ? (
+            <Link
+              to={`/u/${me.profile.gamertag}`}
+              className={`${ctaBase} bg-brand-blue text-white hover:bg-blue-500`}
+            >
+              Ver meu perfil
+            </Link>
+          ) : (
+            <>
+              <Link
+                to="/cadastro"
+                className={`${ctaBase} bg-brand-orange text-white hover:bg-orange-500`}
+              >
+                Criar conta
+              </Link>
+              <Link
+                to="/entrar"
+                className={`${ctaBase} border border-slate-700 text-slate-200 hover:bg-slate-800`}
+              >
+                Entrar
+              </Link>
+            </>
+          )}
+        </div>
         <ApiStatus />
       </div>
 
@@ -80,6 +113,6 @@ export function HomePage() {
           </li>
         ))}
       </ul>
-    </main>
+    </div>
   );
 }

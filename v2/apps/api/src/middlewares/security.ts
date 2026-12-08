@@ -1,0 +1,44 @@
+import type { RequestHandler } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { APP_ORIGIN } from '../config/env';
+import { AppError } from '../lib/errors';
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Proteção CSRF (em conjunto com o cookie SameSite=Lax): requisições que alteram
+ * dados só são aceitas se vierem do próprio site. Navegadores sempre enviam o
+ * cabeçalho Origin em POST/PUT/PATCH/DELETE; clientes sem navegador (curl,
+ * scripts) não enviam e não carregam cookies de outro site, então passam.
+ */
+export const verifyOrigin: RequestHandler = (req, _res, next) => {
+  if (SAFE_METHODS.has(req.method)) return next();
+  const origin = req.get('origin');
+  if (origin && origin !== APP_ORIGIN) {
+    return next(new AppError(403, 'Origem da requisição não permitida.', 'BAD_ORIGIN'));
+  }
+  next();
+};
+
+/**
+ * Limita tentativas por IP em rotas sensíveis. Cada chamada cria um contador
+ * próprio: errar a senha no login não bloqueia o "esqueci minha senha".
+ * Com onlyFailures, só tentativas que falharam contam (ideal para login).
+ */
+export function authRateLimit(options: { limit?: number; onlyFailures?: boolean } = {}) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: options.limit ?? 10,
+    skipSuccessfulRequests: options.onlyFailures ?? false,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, _res, next) =>
+      next(
+        new AppError(
+          429,
+          'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
+          'RATE_LIMITED',
+        ),
+      ),
+  });
+}
