@@ -56,9 +56,14 @@ function UserMenu() {
             Configurações
           </Link>
           {me.role === 'ADMIN' && (
-            <Link role="menuitem" className={item} to="/admin/usuarios">
-              Administração
-            </Link>
+            <>
+              <Link role="menuitem" className={item} to="/admin/usuarios">
+                Usuários
+              </Link>
+              <Link role="menuitem" className={item} to="/admin/temporadas">
+                Temporadas
+              </Link>
+            </>
           )}
           <button role="menuitem" className={`${item} text-red-300`} onClick={logout}>
             Sair
@@ -96,6 +101,12 @@ export function Layout() {
             <nav className="hidden items-center gap-1 sm:flex" aria-label="Principal">
               <NavLink to="/" end className={navLink}>
                 Início
+              </NavLink>
+              <NavLink to="/campeonatos" className={navLink}>
+                Campeonatos
+              </NavLink>
+              <NavLink to="/ranking" className={navLink}>
+                Ranking
               </NavLink>
             </nav>
           </div>

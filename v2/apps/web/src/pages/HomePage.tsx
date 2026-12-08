@@ -68,16 +68,22 @@ export function HomePage() {
         </h1>
         <p className="max-w-xl text-lg text-slate-400">
           {me
-            ? `Bem-vindo de volta, ${me.profile.displayName ?? me.profile.gamertag}! Feed e campeonatos chegam nas próximas versões.`
+            ? `Bem-vindo de volta, ${me.profile.displayName ?? me.profile.gamertag}! Bora pra cima nos campeonatos.`
             : 'A casa da comunidade de Rocket League. Crie sua conta e garanta sua gamertag.'}
         </p>
         <div className="flex flex-wrap justify-center gap-3">
+          <Link
+            to="/campeonatos"
+            className={`${ctaBase} bg-brand-blue text-white hover:bg-blue-500`}
+          >
+            Ver campeonatos
+          </Link>
           {me ? (
             <Link
-              to={`/u/${me.profile.gamertag}`}
-              className={`${ctaBase} bg-brand-blue text-white hover:bg-blue-500`}
+              to="/ranking"
+              className={`${ctaBase} border border-slate-700 text-slate-200 hover:bg-slate-800`}
             >
-              Ver meu perfil
+              Ranking
             </Link>
           ) : (
             <>
