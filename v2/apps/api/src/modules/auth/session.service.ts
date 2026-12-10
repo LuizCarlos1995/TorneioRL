@@ -1,5 +1,5 @@
 import type { CookieOptions, Request, Response } from 'express';
-import { env, isProduction } from '../../config/env';
+import { env, useSecureCookies } from '../../config/env';
 import { generateToken, hashToken } from '../../lib/crypto';
 import { prisma } from '../../lib/prisma';
 
@@ -10,7 +10,7 @@ const sessionTtlMs = () => env.SESSION_TTL_DAYS * DAY_MS;
 function cookieOptions(expires: Date): CookieOptions {
   return {
     httpOnly: true, // inacessível para JavaScript (protege contra roubo via XSS)
-    secure: isProduction, // só HTTPS em produção
+    secure: useSecureCookies, // só quando o site usa HTTPS
     sameSite: 'lax', // não é enviado em requisições POST vindas de outros sites (CSRF)
     path: '/',
     expires,

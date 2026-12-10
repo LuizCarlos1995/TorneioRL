@@ -1,4 +1,29 @@
-http://campRL.com.br {
+# v2 (rede social): o site estatico vem de v2/apps/web/dist e /api vai para a API
+# (servico LM-CampRL-V2, porta 3001). Mantenha o http:// (dominio so no arquivo hosts).
+http://camprl.com.br {
+	encode gzip zstd
+
+	handle /api/* {
+		reverse_proxy localhost:3001
+	}
+
+	handle {
+		root * "v2/apps/web/dist"
+		# Arquivos com hash no nome podem ficar em cache por 1 ano.
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		header {
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			-Server
+		}
+		# Rotas do React (ex.: /feed, /u/fulano) caem no index.html.
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# App antigo, mantido como reserva durante a transicao.
+http://antigo.camprl.com.br {
 	encode gzip zstd
 	reverse_proxy localhost:3000
 }

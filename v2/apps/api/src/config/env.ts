@@ -16,6 +16,13 @@ const envSchema = z.object({
   DISCORD_CLIENT_SECRET: z.string().min(1).optional(),
   /** Pasta das imagens enviadas (armazenamento local até migrar para o Cloudflare R2). */
   UPLOAD_DIR: z.string().min(1).default('uploads'),
+  /** E-mail por SMTP (ex.: Gmail com senha de app). Sem SMTP_HOST, os e-mails vão para o log. */
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  /** Remetente, ex.: "Camp RL <seu.email@gmail.com>". Padrão: SMTP_USER. */
+  MAIL_FROM: z.string().min(1).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -33,4 +40,6 @@ export const env = parsed.data;
 export const isProduction = env.NODE_ENV === 'production';
 export const APP_VERSION = process.env.npm_package_version ?? '0.1.0';
 export const APP_ORIGIN = new URL(env.APP_URL).origin;
+/** Cookies com a flag Secure só quando o site é servido por HTTPS (no PC local ele roda em http://). */
+export const useSecureCookies = new URL(env.APP_URL).protocol === 'https:';
 export const isDiscordEnabled = Boolean(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET);

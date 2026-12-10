@@ -8,7 +8,7 @@ import {
   verifyEmailSchema,
   type AuthProvidersResponse,
 } from '@camprl/shared';
-import { env, isDiscordEnabled, isProduction } from '../../config/env';
+import { env, isDiscordEnabled, useSecureCookies } from '../../config/env';
 import { generateToken } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { asyncHandler, authOf } from '../../lib/http';
@@ -131,7 +131,7 @@ authRouter.get('/discord', (_req, res, next) => {
   const state = generateToken();
   res.cookie(OAUTH_STATE_COOKIE, state, {
     httpOnly: true,
-    secure: isProduction,
+    secure: useSecureCookies,
     sameSite: 'lax',
     path: '/api/auth/discord',
     maxAge: 10 * 60 * 1000,
