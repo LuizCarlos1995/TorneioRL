@@ -18,6 +18,8 @@ const ACTIONS = {
   'users.ban': 'ADMIN',
   'audit.view': 'ADMIN',
   'seasons.manage': 'ADMIN',
+  /** Criar e revogar convites de cadastro. */
+  'invites.manage': 'ADMIN',
   'tournaments.create': 'MODERATOR',
   /** Gerenciar campeonatos de outros organizadores. */
   'tournaments.manageAny': 'ADMIN',

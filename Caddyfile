@@ -1,10 +1,21 @@
-# v2 (rede social): o site estatico vem de v2/apps/web/dist e /api vai para a API
-# (servico LM-CampRL-V2, porta 3001). Mantenha o http:// (dominio so no arquivo hosts).
-http://camprl.com.br {
+# Proxy do Camp Rocket League (servico LM-CampRL-Proxy).
+#
+# A v2 (rede social) e servida em dois enderecos:
+#   - http://127.0.0.1:8080  -> porta local usada pelo Tailscale Funnel (acesso dos amigos
+#     pela internet em https://<pc>.<tailnet>.ts.net). So aceita conexoes da propria maquina.
+#   - http://camprl.com.br   -> nome local (arquivo hosts). Se CAMPRL_PUBLIC_URL estiver
+#     definido no servico (scripts/windows/enable-funnel.ps1 faz isso), redireciona para o
+#     endereco publico, para todo mundo usar o mesmo endereco (login e cookies).
+# O app antigo fica em http://antigo.camprl.com.br, como reserva.
+# Seguranca: o Caddy NAO confia em cabecalhos X-Forwarded-* vindos de fora. Pelo Funnel,
+# todo visitante chega como 127.0.0.1; por isso o limite de tentativas de login e por
+# IP + e-mail (ver middlewares/security.ts na API).
+
+(v2) {
 	encode gzip zstd
 
 	handle /api/* {
-		reverse_proxy localhost:3001
+		reverse_proxy 127.0.0.1:3001
 	}
 
 	handle {
@@ -20,6 +31,17 @@ http://camprl.com.br {
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+http://:8080 {
+	bind 127.0.0.1
+	import v2
+}
+
+http://camprl.com.br {
+	@publico expression `"{$CAMPRL_PUBLIC_URL}" != ""`
+	redir @publico {$CAMPRL_PUBLIC_URL}{uri}
+	import v2
 }
 
 # App antigo, mantido como reserva durante a transicao.

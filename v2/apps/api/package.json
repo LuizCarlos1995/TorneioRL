@@ -13,7 +13,8 @@
     "db:deploy": "prisma migrate deploy",
     "user:role": "tsx src/scripts/set-role.ts",
     "legacy:import": "tsx src/scripts/import-legacy-ranking.ts",
-    "db:backup": "tsx src/scripts/backup-db.ts"
+    "db:backup": "tsx src/scripts/backup-db.ts",
+    "invite:create": "tsx src/scripts/create-invite.ts"
   },
   "dependencies": {
     "@camprl/shared": "*",

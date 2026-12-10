@@ -3,6 +3,7 @@ import { env } from '../../config/env';
 import { AppError } from '../../lib/errors';
 import { newId } from '../../lib/ids';
 import { prisma } from '../../lib/prisma';
+import { consumeInvite } from '../invites/invites.service';
 import { mapUniqueErrors, userWithProfile } from './auth.service';
 
 const PROVIDER = 'discord';
@@ -78,8 +79,9 @@ function avatarUrl(u: DiscordUser): string | null {
  * 2. E-mail igual a uma conta com e-mail verificado (e verificado no Discord) → vincula.
  * 3. E-mail de uma conta não verificada → recusa (evita tomada de conta).
  * 4. Senão → cria conta nova, com cadastro pendente (termos + gamertag em /bem-vindo).
+ *    No modo convite, a conta nova gasta um uso do convite (inviteCode).
  */
-export async function loginWithDiscord(discordUser: DiscordUser) {
+export async function loginWithDiscord(discordUser: DiscordUser, inviteCode?: string) {
   const linked = await prisma.oAuthAccount.findUnique({
     where: {
       provider_providerAccountId: { provider: PROVIDER, providerAccountId: discordUser.id },
@@ -117,24 +119,29 @@ export async function loginWithDiscord(discordUser: DiscordUser) {
     return prisma.user.findUniqueOrThrow({ where: { id: existing.id }, include: userWithProfile });
   }
 
-  return prisma.user
-    .create({
-      data: {
-        id: newId(),
-        email,
-        emailVerifiedAt: new Date(),
-        profile: {
-          create: {
-            gamertag: await suggestGamertag(discordUser),
-            displayName: discordUser.global_name?.slice(0, 50) ?? null,
-            avatarUrl: avatarUrl(discordUser),
+  const gamertag = await suggestGamertag(discordUser);
+  return prisma
+    .$transaction(async (tx) => {
+      const inviteId = await consumeInvite(tx, inviteCode);
+      return tx.user.create({
+        data: {
+          inviteId,
+          id: newId(),
+          email,
+          emailVerifiedAt: new Date(),
+          profile: {
+            create: {
+              gamertag,
+              displayName: discordUser.global_name?.slice(0, 50) ?? null,
+              avatarUrl: avatarUrl(discordUser),
+            },
+          },
+          oauthAccounts: {
+            create: { id: newId(), provider: PROVIDER, providerAccountId: discordUser.id },
           },
         },
-        oauthAccounts: {
-          create: { id: newId(), provider: PROVIDER, providerAccountId: discordUser.id },
-        },
-      },
-      include: userWithProfile,
+        include: userWithProfile,
+      });
     })
     .catch(mapUniqueErrors);
 }

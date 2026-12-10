@@ -202,16 +202,57 @@ A produção usa banco, imagens e backups **próprios**, separados dos de teste:
      .\scripts\windows\enable-log-cleanup.ps1                                     # limpeza de logs dos serviços antigos
      ```
    - O app antigo (`LM-CampRL-Backend`) só precisa estar ligado se você quiser usar `antigo.camprl.com.br`.
-6. **Sua conta de admin:**
-   - abra `http://campRL.com.br` e crie sua conta (o e-mail de confirmação chega no Gmail);
+6. **Sua conta de admin.** Como o cadastro é só por convite, gere o primeiro convite pelo terminal:
+   ```powershell
+   .\scripts\windows\v2-prod.ps1 npm run invite:create -w @camprl/api
+   ```
+   - abra o link mostrado e crie sua conta (o e-mail de confirmação chega no Gmail);
    - depois rode:
      ```powershell
      .\scripts\windows\v2-prod.ps1 npm run user:role -w @camprl/api -- seu@email.com ADMIN
      ```
-   - saia e entre de novo no site.
+   - saia e entre de novo no site. A partir daí, os convites saem pela tela **Convites** do menu.
 7. **Conferir:**
    - `http://campRL.com.br/api/health` mostra `"status":"ok"`;
    - reinicie o PC e veja se o site volta sozinho.
+
+### Acesso pelos amigos (Tailscale Funnel)
+
+Com o **Tailscale Funnel**, a v2 fica na internet em um endereço fixo com HTTPS (`https://<seu-pc>.<sua-tailnet>.ts.net`), **sem custo**:
+- sem abrir portas no roteador e sem mostrar o IP da sua casa;
+- funciona mesmo com CGNAT da operadora.
+
+O plano gratuito (Personal) é para uso não comercial. O Funnel ainda está em beta e tem um limite de banda que o Tailscale não divulga; para um grupo de amigos isso basta, porque os vídeos são embeds do YouTube e da Twitch.
+
+**Segurança:**
+- **Cadastro só por convite** (`REGISTRATION_MODE=invite`): o link é público, mas só entra quem recebeu um convite seu.
+- **Exposição mínima:** só o site sai para a internet. A API escuta em `127.0.0.1`, o Caddy expõe a porta `8080` só para a própria máquina e o MySQL continua local.
+- **Conta do Tailscale:** entre com Google ou GitHub **com verificação em duas etapas**. Quem controla essa conta controla o túnel.
+- **IP dos visitantes:** pelo Funnel, todo visitante chega com o mesmo IP local. Por isso o limite de erros de senha conta por IP + e-mail, para o erro de um amigo não bloquear os outros.
+
+**Como ligar (uma vez):**
+1. Instale o Tailscale em https://tailscale.com/download/windows e entre na sua conta (grátis).
+2. No painel do Tailscale (https://login.tailscale.com/admin/dns), confira se o **MagicDNS** está ligado.
+3. PowerShell **como Administrador**, na pasta do projeto:
+   ```powershell
+   .\scripts\windows\enable-funnel.ps1
+   ```
+   - Na primeira vez, o Tailscale mostra um link para aprovar o HTTPS/Funnel. Aprove no navegador e rode o script de novo.
+   - O script grava o endereço `https://….ts.net` no `APP_URL` do `.env.production`, faz `camprl.com.br` redirecionar para ele e reinicia os serviços.
+4. Teste no celular **com o Wi-Fi desligado**: o site tem que abrir e o login tem que funcionar.
+5. Mande convites: menu do usuário → **Convites** → **Gerar convite** → **Copiar link**.
+
+**Manter no ar:**
+- o PC precisa ficar ligado;
+- em *Configurações → Sistema → Energia*, deixe "Suspender" como **Nunca**;
+- o Tailscale, o `LM-CampRL-Proxy` e o `LM-CampRL-V2` sobem sozinhos com o Windows.
+
+**Desligar o acesso pela internet** (a v2 volta a ser só local):
+```powershell
+.\scripts\windows\enable-funnel.ps1 -Off
+```
+
+**Mais tarde, se o projeto crescer:** compre um domínio (~R$40/ano) e troque o Funnel por um Cloudflare Tunnel. O site passa a ter um endereço bonito e o IP real dos visitantes, e só a configuração muda.
 
 ### Atualizar depois de cada fase
 

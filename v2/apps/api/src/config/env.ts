@@ -6,6 +6,13 @@ import { z } from 'zod';
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3001),
+  /** Interface de rede. Em produção use 127.0.0.1: só o Caddy (na mesma máquina) acessa a API. */
+  HOST: z.string().min(1).optional(),
+  /**
+   * invite = cadastro só com convite; open = qualquer pessoa pode criar conta.
+   * Padrão: invite em produção, open em desenvolvimento/testes.
+   */
+  REGISTRATION_MODE: z.enum(['invite', 'open']).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   DATABASE_URL: z.string().startsWith('mysql://', 'DATABASE_URL deve começar com mysql://'),
   /** Endereço público do site. Usado nos links de e-mail, no redirect do OAuth e na checagem de origem (CSRF). */
@@ -42,4 +49,6 @@ export const APP_VERSION = process.env.npm_package_version ?? '0.1.0';
 export const APP_ORIGIN = new URL(env.APP_URL).origin;
 /** Cookies com a flag Secure só quando o site é servido por HTTPS (no PC local ele roda em http://). */
 export const useSecureCookies = new URL(env.APP_URL).protocol === 'https:';
+export const isInviteRequired =
+  (env.REGISTRATION_MODE ?? (isProduction ? 'invite' : 'open')) === 'invite';
 export const isDiscordEnabled = Boolean(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET);

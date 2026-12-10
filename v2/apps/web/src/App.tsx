@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { GuestOnly, Layout, RequireAuth } from './components/Layout';
 import { AdminAuditPage } from './pages/admin/AdminAuditPage';
+import { AdminInvitesPage } from './pages/admin/AdminInvitesPage';
 import { AdminSeasonsPage } from './pages/admin/AdminSeasonsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { ModerationPage } from './pages/admin/ModerationPage';
@@ -86,6 +87,14 @@ export function App() {
             element={
               <RequireAuth>
                 <ModerationPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/admin/convites"
+            element={
+              <RequireAuth admin>
+                <AdminInvitesPage />
               </RequireAuth>
             }
           />

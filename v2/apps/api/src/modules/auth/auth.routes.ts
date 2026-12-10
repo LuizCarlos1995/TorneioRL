@@ -8,7 +8,7 @@ import {
   verifyEmailSchema,
   type AuthProvidersResponse,
 } from '@camprl/shared';
-import { env, isDiscordEnabled, useSecureCookies } from '../../config/env';
+import { env, isDiscordEnabled, isInviteRequired, useSecureCookies } from '../../config/env';
 import { generateToken } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { asyncHandler, authOf } from '../../lib/http';
@@ -23,9 +23,14 @@ import { clearSessionCookie, endSession, startSession } from './session.service'
 export const authRouter = Router();
 
 const OAUTH_STATE_COOKIE = 'crl_oauth_state';
+/** Convite guardado durante a ida ao Discord (cadastro só por convite). */
+const OAUTH_INVITE_COOKIE = 'crl_oauth_invite';
 
 authRouter.get('/providers', (_req, res) => {
-  const body: AuthProvidersResponse = { discord: isDiscordEnabled };
+  const body: AuthProvidersResponse = {
+    discord: isDiscordEnabled,
+    inviteRequired: isInviteRequired,
+  };
   res.json(body);
 });
 
@@ -42,7 +47,7 @@ authRouter.post(
 
 authRouter.post(
   '/login',
-  authRateLimit({ limit: 10, onlyFailures: true }),
+  authRateLimit({ limit: 10, onlyFailures: true, perEmail: true }),
   asyncHandler(async (req, res) => {
     const user = await authService.login(loginSchema.parse(req.body));
     if (req.auth) await endSession(req.auth.sessionId); // troca a sessão a cada login
@@ -123,7 +128,7 @@ authRouter.post(
 
 // ─────────── Discord (OAuth 2.0) ───────────
 
-authRouter.get('/discord', (_req, res, next) => {
+authRouter.get('/discord', (req, res, next) => {
   if (!isDiscordEnabled) {
     return next(new AppError(503, 'Login com Discord não configurado.', 'DISCORD_DISABLED'));
   }
@@ -136,6 +141,16 @@ authRouter.get('/discord', (_req, res, next) => {
     path: '/api/auth/discord',
     maxAge: 10 * 60 * 1000,
   });
+  const invite = typeof req.query.convite === 'string' ? req.query.convite.slice(0, 32) : '';
+  if (invite) {
+    res.cookie(OAUTH_INVITE_COOKIE, invite, {
+      httpOnly: true,
+      secure: useSecureCookies,
+      sameSite: 'lax',
+      path: '/api/auth/discord',
+      maxAge: 10 * 60 * 1000,
+    });
+  }
   res.redirect(buildAuthorizeUrl(state));
 });
 
@@ -146,6 +161,8 @@ authRouter.get(
 
     const expectedState: unknown = req.cookies?.[OAUTH_STATE_COOKIE];
     res.clearCookie(OAUTH_STATE_COOKIE, { path: '/api/auth/discord' });
+    const invite: unknown = req.cookies?.[OAUTH_INVITE_COOKIE];
+    res.clearCookie(OAUTH_INVITE_COOKIE, { path: '/api/auth/discord' });
 
     const { code, state } = req.query;
     if (!isDiscordEnabled) return fail('discord_desativado');
@@ -154,7 +171,10 @@ authRouter.get(
     }
 
     try {
-      const user = await loginWithDiscord(await fetchDiscordUser(code));
+      const user = await loginWithDiscord(
+        await fetchDiscordUser(code),
+        typeof invite === 'string' ? invite : undefined,
+      );
       if (user.status === 'BANNED') return fail('conta_suspensa');
       if (req.auth) await endSession(req.auth.sessionId);
       await startSession(req, res, user.id);

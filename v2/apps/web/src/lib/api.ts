@@ -2,6 +2,8 @@ import {
   healthResponseSchema,
   type AdminUserRow,
   type AuditPage,
+  type CreateInviteInput,
+  type InviteDto,
   type BlockedUser,
   type CreateReportInput,
   type ModerationQueue,
@@ -228,6 +230,12 @@ export const moderationApi = {
 };
 
 /** Notificações do usuário logado. */
+export const invitesApi = {
+  list: () => request<InviteDto[]>('/admin/invites'),
+  create: (input: CreateInviteInput) => request<InviteDto>('/admin/invites', json('POST', input)),
+  revoke: (id: string) => request<InviteDto>(`/admin/invites/${id}`, json('DELETE')),
+};
+
 export const notificationsApi = {
   list: (cursor?: string | null) =>
     request<NotificationsPage>(`/notifications${cursorQuery(cursor)}`),

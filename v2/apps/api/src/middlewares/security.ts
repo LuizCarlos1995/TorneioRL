@@ -24,12 +24,25 @@ export const verifyOrigin: RequestHandler = (req, _res, next) => {
  * Limita tentativas por IP em rotas sensíveis. Cada chamada cria um contador
  * próprio: errar a senha no login não bloqueia o "esqueci minha senha".
  * Com onlyFailures, só tentativas que falharam contam (ideal para login).
+ * Com perEmail, o contador é por IP + e-mail digitado: atrás de um túnel (ex.:
+ * Tailscale Funnel) várias pessoas podem chegar com o mesmo IP, e o erro de
+ * senha de uma não deve bloquear o login das outras.
  */
-export function authRateLimit(options: { limit?: number; onlyFailures?: boolean } = {}) {
+export function authRateLimit(
+  options: { limit?: number; onlyFailures?: boolean; perEmail?: boolean } = {},
+) {
   return rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: options.limit ?? 10,
     skipSuccessfulRequests: options.onlyFailures ?? false,
+    ...(options.perEmail && {
+      keyGenerator: (req) => {
+        const email: unknown = (req.body as { email?: unknown } | undefined)?.email;
+        const normalized =
+          typeof email === 'string' ? email.trim().toLowerCase().slice(0, 254) : '';
+        return `${req.ip ?? 'anon'}|${normalized}`;
+      },
+    }),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: (_req, _res, next) =>

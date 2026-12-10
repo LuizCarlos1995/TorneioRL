@@ -6,7 +6,7 @@ import type {
   registerSchema,
   resetPasswordSchema,
 } from '@camprl/shared';
-import { env } from '../../config/env';
+import { env, isInviteRequired } from '../../config/env';
 import { audit } from '../../lib/audit';
 import {
   burnPasswordCheck,
@@ -21,6 +21,12 @@ import { newId } from '../../lib/ids';
 import { mailer } from '../../lib/mailer';
 import { prisma } from '../../lib/prisma';
 import type { AuthUser } from '../../types/express';
+import {
+  consumeInvite,
+  INVITE_INVALID,
+  INVITE_REQUIRED,
+  isInviteUsable,
+} from '../invites/invites.service';
 import { revokeAllSessions } from './session.service';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -92,20 +98,31 @@ export async function sendVerificationEmail(user: { id: string; email: string })
 // ─────────── Casos de uso ───────────
 
 export async function register(input: z.output<typeof registerSchema>) {
+  // Sem convite válido, nem chega a dizer se o e-mail/gamertag já existe.
+  if (isInviteRequired) {
+    if (!input.inviteCode) throw INVITE_REQUIRED;
+    if (!(await isInviteUsable(input.inviteCode))) throw INVITE_INVALID;
+  }
   if (await prisma.user.findUnique({ where: { email: input.email } })) throw EMAIL_TAKEN;
   await assertGamertagAvailable(input.gamertag);
 
   const id = newId();
-  const user = await prisma.user
-    .create({
-      data: {
-        id,
-        email: input.email,
-        passwordHash: await hashPassword(input.password),
-        termsAcceptedAt: new Date(),
-        profile: { create: { gamertag: input.gamertag } },
-      },
-      include: userWithProfile,
+  const passwordHash = await hashPassword(input.password);
+  // O convite é gasto na mesma transação: se a conta não for criada, o uso volta.
+  const user = await prisma
+    .$transaction(async (tx) => {
+      const inviteId = await consumeInvite(tx, input.inviteCode);
+      return tx.user.create({
+        data: {
+          id,
+          email: input.email,
+          passwordHash,
+          termsAcceptedAt: new Date(),
+          inviteId,
+          profile: { create: { gamertag: input.gamertag } },
+        },
+        include: userWithProfile,
+      });
     })
     .catch(mapUniqueErrors);
 

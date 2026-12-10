@@ -5,9 +5,12 @@ import { prisma } from './lib/prisma';
 
 const app = createApp();
 
-const server = app.listen(env.PORT, () => {
-  logger.info(`API Camp RL v2 rodando em http://localhost:${env.PORT} (${env.NODE_ENV})`);
-});
+const onListen = () => {
+  logger.info(
+    `API Camp RL v2 rodando em http://${env.HOST ?? 'localhost'}:${env.PORT} (${env.NODE_ENV})`,
+  );
+};
+const server = env.HOST ? app.listen(env.PORT, env.HOST, onListen) : app.listen(env.PORT, onListen);
 
 // Encerramento gracioso: para de aceitar conexões, termina as em andamento
 // e fecha o pool do banco (importante em deploys e reinícios na nuvem).

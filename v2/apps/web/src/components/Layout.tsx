@@ -126,6 +126,9 @@ function UserMenu() {
               <Link role="menuitem" className={item} to="/admin/usuarios">
                 Usuários
               </Link>
+              <Link role="menuitem" className={item} to="/admin/convites">
+                Convites
+              </Link>
               <Link role="menuitem" className={item} to="/admin/temporadas">
                 Temporadas
               </Link>
