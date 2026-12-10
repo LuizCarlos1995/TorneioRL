@@ -4,6 +4,8 @@ Este guia cobre a configuração completa da aplicação Camp Rocket League para
 
 Aqui **frontend e backend são um único processo Express** (escolha feita justamente para simplificar este deploy) — então só existem dois serviços Windows no total: o próprio Express, e o Caddy fazendo proxy reverso para expor a aplicação num domínio amigável.
 
+> **Novidade: v2 (rede social).** A v2 agora é o site de `http://campRL.com.br`. O app antigo continua disponível em `http://antigo.camprl.com.br`, como reserva. A instalação da v2 está na seção [v2 em produção](#v2-em-produção-rede-social). As seções 1 a 6 descrevem o app antigo.
+
 ## 1) Pré-requisitos (uma única vez)
 
 - **Node.js**: versão LTS instalada.
@@ -35,6 +37,8 @@ Nenhuma mudança é necessária além da conexão com o MySQL já configurada na
 
 ### Proxy (`Caddyfile`, na raiz do projeto)
 
+Com a v2, o `Caddyfile` do repositório tem dois sites: `http://camprl.com.br` → v2 e `http://antigo.camprl.com.br` → app antigo (porta 3000). Para voltar a servir **só** o app antigo em `campRL.com.br`, use:
+
 ```text
 http://campRL.com.br {
 	encode gzip zstd
@@ -51,7 +55,7 @@ C:\tools\caddy\caddy.exe fmt --overwrite Caddyfile
 C:\tools\caddy\caddy.exe validate --config Caddyfile
 ```
 
-Não há necessidade de servir arquivos estáticos nem separar rotas `/api` no Caddy — o Express já resolve tudo isso sozinho; o Caddy só repassa todo o tráfego.
+No app antigo, o Express já serve o site e a API, então o Caddy só repassa o tráfego. Na v2, o Caddy serve o site e repassa `/api` (veja [v2 em produção](#v2-em-produção-rede-social)).
 
 ---
 
@@ -155,3 +159,77 @@ Para rodar a limpeza manualmente (use `-WhatIf` para só simular):
 .\scripts\windows\cleanup-logs.ps1 -WhatIf
 .\scripts\windows\cleanup-logs.ps1 -KeepDays 15
 ```
+
+---
+
+## v2 em produção (rede social)
+
+A v2 roda como o serviço **`LM-CampRL-V2`** (a API, porta 3001). O site (`v2/apps/web/dist`) é servido pelo mesmo Caddy do proxy (`LM-CampRL-Proxy`), que manda `/api` para a API.
+
+A produção usa banco, imagens e backups **próprios**, separados dos de teste:
+- banco `camp_rl_prod`;
+- `C:\CampRL\uploads` e `C:\CampRL\backups`.
+
+### Instalação (uma vez)
+
+1. **Banco de produção.** No MySQL:
+   ```sql
+   CREATE DATABASE camp_rl_prod;
+   ```
+2. **Configuração.** Copie `v2/apps/api/.env.production.example` para `v2/apps/api/.env.production` e preencha a senha do MySQL e o Gmail. Esse arquivo não vai para o Git.
+   - **Senha de app do Gmail:** na conta Google que vai enviar os e-mails, ative a verificação em duas etapas e crie a senha em https://myaccount.google.com/apppasswords. Cole as 16 letras em `SMTP_PASS`, sem espaços.
+3. **Build e banco.** PowerShell comum, na pasta do projeto:
+   ```powershell
+   Set-Location "E:\03 - PROJETOS PARA PRATICAR\Camp Rocket League"
+   .\scripts\windows\update-v2.ps1
+   ```
+   O script roda `npm ci`, faz o build e aplica as migrations no `camp_rl_prod`.
+4. **Ranking antigo (Temporada 0):**
+   ```powershell
+   .\scripts\windows\v2-prod.ps1 npm run legacy:import -w @camprl/api -- --dry-run
+   .\scripts\windows\v2-prod.ps1 npm run legacy:import -w @camprl/api
+   ```
+   O `v2-prod.ps1` roda qualquer comando da v2 com a configuração de produção. Sem ele, o comando usa o banco de testes.
+5. **Serviços e backup.** PowerShell **como Administrador**:
+   - Adicione ao arquivo `hosts` a linha `127.0.0.1    antigo.camprl.com.br`. A linha do `campRL.com.br` já existe.
+   - Rode:
+     ```powershell
+     .\scripts\windows\install-v2-service.ps1
+     C:\tools\nssm\win64\nssm.exe start LM-CampRL-V2
+     C:\tools\nssm\win64\nssm.exe set LM-CampRL-Proxy Start SERVICE_AUTO_START   # sobe com o Windows
+     C:\tools\nssm\win64\nssm.exe restart LM-CampRL-Proxy                         # carrega o Caddyfile novo
+     .\scripts\windows\schedule-v2-backup.ps1                                     # backup todo dia às 4h
+     .\scripts\windows\enable-log-cleanup.ps1                                     # limpeza de logs dos serviços antigos
+     ```
+   - O app antigo (`LM-CampRL-Backend`) só precisa estar ligado se você quiser usar `antigo.camprl.com.br`.
+6. **Sua conta de admin:**
+   - abra `http://campRL.com.br` e crie sua conta (o e-mail de confirmação chega no Gmail);
+   - depois rode:
+     ```powershell
+     .\scripts\windows\v2-prod.ps1 npm run user:role -w @camprl/api -- seu@email.com ADMIN
+     ```
+   - saia e entre de novo no site.
+7. **Conferir:**
+   - `http://campRL.com.br/api/health` mostra `"status":"ok"`;
+   - reinicie o PC e veja se o site volta sozinho.
+
+### Atualizar depois de cada fase
+
+PowerShell **como Administrador**:
+```powershell
+.\scripts\windows\update-v2.ps1
+```
+O script para o serviço, faz `git pull`, `npm ci`, build e migrations e inicia o serviço de novo. O banco de produção é atualizado sem perder dados.
+
+### Backup e restauração
+
+- **Manual:** `.\scripts\windows\backup-v2.ps1`.
+- **Agendado:** tarefa "CampRL v2 backup". O resultado de cada execução fica em `logs\v2-backup.log`.
+- **Restaurar:** com o serviço `LM-CampRL-V2` parado, descompacte o `.sql.gz` de `C:\CampRL\backups` (7-Zip) e rode `mysql -u root -p camp_rl_prod < arquivo.sql`.
+
+### Problemas
+
+- **Logs:** `logs\v2-stdout.log` e `logs\v2-stderr.log`.
+- **O login "não pega":** confira se `APP_URL` no `.env.production` é exatamente o endereço do navegador (`http://camprl.com.br`). Com outro endereço, a proteção CSRF recusa o login.
+- **E-mail não chega:** procure "Falha ao enviar e-mail" no log. Normalmente é senha de app errada, ou a verificação em duas etapas está desligada.
+- **Voltar para o app antigo:** pare o `LM-CampRL-V2` e use o `Caddyfile` da seção 3. O app antigo também continua em `http://antigo.camprl.com.br`.

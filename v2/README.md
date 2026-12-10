@@ -168,6 +168,20 @@ O script é idempotente (rodar de novo substitui a importação, sem duplicar) e
   - Rate limit em login, cadastro, posts, comentários, curtidas, seguir, upload e denúncias.
   - Monitoramento de erros (Sentry) fica para quando houver deploy, porque depende de criar uma conta.
 
+## Produção no PC
+
+A v2 roda no mesmo PC do app atual, como serviço do Windows (`LM-CampRL-V2`), atrás do Caddy em `http://campRL.com.br`. O app antigo fica em `http://antigo.camprl.com.br` como reserva. O passo a passo completo está em [`DEPLOY_WINDOWS.md`](../DEPLOY_WINDOWS.md#v2-em-produção-rede-social).
+
+- **Configuração separada:** `apps/api/.env.production` (modelo em `.env.production.example`).
+  - Banco `camp_rl_prod`.
+  - Imagens e backups em `C:\CampRL\`.
+  - O banco `camp_rl_v2` continua sendo só de testes.
+- **Comandos com a configuração de produção:** `.\scripts\windows\v2-prod.ps1 <comando>`. Ex.: `user:role`, `legacy:import`, `db:backup`.
+- **Atualizar:** `.\scripts\windows\update-v2.ps1` (como Administrador). Ele roda `git pull`, `npm ci`, build e migrations e reinicia o serviço.
+- **Backup diário:** `.\scripts\windows\schedule-v2-backup.ps1`.
+- **E-mail:** com `SMTP_*` preenchido (Gmail com senha de app), confirmação e recuperação de senha chegam por e-mail. Sem isso, os links continuam no log. Uma falha de envio só gera log e não impede o cadastro.
+- **Cookie de sessão:** só ganha a flag `Secure` quando `APP_URL` é `https://`, para o login funcionar em `http://` na rede local.
+
 ## Scripts (na pasta `v2/`)
 
 | Script                                                | O que faz                                       |
