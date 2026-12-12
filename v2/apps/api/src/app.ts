@@ -9,6 +9,7 @@ import { verifyOrigin } from './middlewares/security';
 import { adminRouter } from './modules/admin/admin.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { invitesRouter } from './modules/invites/invites.routes';
 import { moderationRouter, reportsRouter } from './modules/moderation/moderation.routes';
 import { mediaFiles, mediaRouter } from './modules/posts/media.routes';
 import { postsRouter } from './modules/posts/posts.routes';
@@ -49,6 +50,7 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/me', meRouter);
+  app.use('/api/admin/invites', invitesRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/tournaments', tournamentsRouter);
   app.use('/api/seasons', seasonsRouter);

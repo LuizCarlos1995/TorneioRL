@@ -91,6 +91,13 @@ export const registerSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   gamertag: gamertagSchema,
+  /** Obrigatório quando o cadastro é só por convite (REGISTRATION_MODE=invite). */
+  inviteCode: z
+    .string()
+    .trim()
+    .max(32)
+    .optional()
+    .transform((v) => v?.toUpperCase() || undefined),
   ...consentSchema,
 });
 export type RegisterInput = z.input<typeof registerSchema>;
@@ -168,6 +175,8 @@ export interface MeResponse {
 
 export interface AuthProvidersResponse {
   discord: boolean;
+  /** Cadastro só com convite (link enviado por um admin). */
+  inviteRequired: boolean;
 }
 
 export interface AdminUserRow {

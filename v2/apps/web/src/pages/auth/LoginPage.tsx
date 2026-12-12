@@ -15,6 +15,9 @@ const OAUTH_ERRORS: Record<string, string> = {
   email_not_verified:
     'Já existe uma conta com o e-mail do seu Discord. Entre com a senha e confirme o e-mail para vincular.',
   conta_suspensa: 'Esta conta está suspensa.',
+  invite_required:
+    'Para criar conta com o Discord você precisa de um convite. Abra o link de convite que recebeu e escolha "Entrar com Discord" por lá.',
+  invite_invalid: 'Esse convite é inválido, venceu ou já foi usado. Peça um novo link.',
 };
 
 /** Só aceita caminhos internos no ?voltar= (evita redirecionar para sites externos). */
@@ -22,13 +25,16 @@ export function safeRedirect(path: string | null): string {
   return path && path.startsWith('/') && !path.startsWith('//') ? path : '/';
 }
 
-export function DiscordButton() {
+/** Com convite, o código vai junto para o Discord (contas novas precisam dele). */
+export function DiscordButton({ invite }: { invite?: string }) {
   const { data } = useQuery({ queryKey: ['providers'], queryFn: api.providers });
   if (!data?.discord) return null;
   return (
     <>
       <a
-        href="/api/auth/discord"
+        href={
+          invite ? `/api/auth/discord?convite=${encodeURIComponent(invite)}` : '/api/auth/discord'
+        }
         className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#5865F2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4752c4]"
       >
         Entrar com Discord

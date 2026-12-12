@@ -64,6 +64,8 @@ model User {
   /// Suspensão temporária (só leitura até a data). Banimento definitivo usa status = BANNED.
   suspendedUntil   DateTime?  @map("suspended_until")
   suspensionReason String?    @map("suspension_reason") @db.VarChar(300)
+  /// Convite usado no cadastro (cadastro só por convite).
+  inviteId         String?    @map("invite_id") @db.Char(26)
   createdAt        DateTime   @default(now()) @map("created_at")
   updatedAt        DateTime   @updatedAt @map("updated_at")
 
@@ -87,7 +89,10 @@ model User {
   reportsReceived      Report[]       @relation("ReportedUser")
   blocking             Block[]        @relation("Blocker")
   blockedBy            Block[]        @relation("Blocked")
+  invite               Invite?        @relation("InviteUsers", fields: [inviteId], references: [id], onDelete: SetNull)
+  invitesCreated       Invite[]       @relation("InviteCreator")
 
+  @@index([inviteId])
   @@map("users")
 }
 
@@ -556,4 +561,24 @@ model AuditLog {
   @@index([targetType, targetId])
   @@index([actorId, createdAt])
   @@map("audit_log")
+}
+
+/// Convite para criar conta (REGISTRATION_MODE=invite). O link leva o código.
+model Invite {
+  id          String    @id @db.Char(26)
+  code        String    @unique @db.VarChar(32)
+  /// Para quem é o convite (só para o admin se organizar).
+  note        String?   @db.VarChar(100)
+  maxUses     Int       @default(1) @map("max_uses")
+  uses        Int       @default(0)
+  expiresAt   DateTime? @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdById String?   @map("created_by_id") @db.Char(26)
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  createdBy User?  @relation("InviteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  users     User[] @relation("InviteUsers")
+
+  @@index([createdAt])
+  @@map("invites")
 }

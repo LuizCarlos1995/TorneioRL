@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { MIN_AGE, registerSchema } from '@camprl/shared';
 import { Alert, AuthPage, Button, Checkbox, TextField } from '../../components/ui';
 import { api, type FieldErrors } from '../../lib/api';
@@ -51,7 +52,11 @@ export function ConsentFields({
 export function RegisterPage() {
   const navigate = useNavigate();
   const setMe = useSetMe();
+  const [params] = useSearchParams();
+  const { data: providers } = useQuery({ queryKey: ['providers'], queryFn: api.providers });
+  const inviteRequired = providers?.inviteRequired ?? false;
   const [form, setForm] = useState({
+    inviteCode: params.get('convite')?.toUpperCase() ?? '',
     email: '',
     password: '',
     gamertag: '',
@@ -94,9 +99,25 @@ export function RegisterPage() {
         </>
       }
     >
-      <DiscordButton />
+      {inviteRequired && (
+        <p className="mb-4 rounded-lg border border-brand-blue/30 bg-brand-blue/10 px-3 py-2 text-sm text-slate-200">
+          🎟️ O Camp RL está em beta fechado: para criar conta você precisa do{' '}
+          <strong>link de convite</strong> que um administrador te mandou.
+        </p>
+      )}
+      <DiscordButton invite={inviteRequired ? form.inviteCode || undefined : undefined} />
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         {error && <Alert>{error}</Alert>}
+        {inviteRequired && (
+          <TextField
+            label="Código do convite"
+            value={form.inviteCode}
+            onChange={(e) => setForm({ ...form, inviteCode: e.target.value.toUpperCase() })}
+            error={fields.inviteCode}
+            hint="Já vem preenchido quando você abre o link do convite."
+            autoComplete="off"
+          />
+        )}
         <TextField
           label="Gamertag"
           autoComplete="username"

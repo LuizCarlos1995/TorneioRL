@@ -181,21 +181,29 @@ A v2 roda no mesmo PC do app atual, como serviço do Windows (`LM-CampRL-V2`), a
 - **Backup diário:** `.\scripts\windows\schedule-v2-backup.ps1`.
 - **E-mail:** com `SMTP_*` preenchido (Gmail com senha de app), confirmação e recuperação de senha chegam por e-mail. Sem isso, os links continuam no log. Uma falha de envio só gera log e não impede o cadastro.
 - **Cookie de sessão:** só ganha a flag `Secure` quando `APP_URL` é `https://`, para o login funcionar em `http://` na rede local.
+- **Amigos pela internet, de graça:** o `scripts\windows\enable-funnel.ps1` publica o site com o **Tailscale Funnel** em `https://<pc>.<tailnet>.ts.net`, com HTTPS e sem abrir portas no roteador. Veja o [passo a passo](../DEPLOY_WINDOWS.md#acesso-pelos-amigos-tailscale-funnel).
+- **Cadastro só por convite** (`REGISTRATION_MODE=invite`, padrão em produção; em desenvolvimento o padrão é `open`).
+  - O admin gera links em **/admin/convites**, escolhendo número de usos (1 a 50) e validade (1, 7 ou 30 dias, ou sem validade). Na mesma tela vê quem entrou com cada convite e pode revogar.
+  - O primeiro convite (para a sua própria conta) sai pelo terminal: `npm run invite:create -w @camprl/api`.
+  - O convite é gasto na mesma transação do cadastro, com trava, então não passa do limite de usos. Sem convite válido, o cadastro nem revela se o e-mail já existe.
+  - Contas novas pelo Discord também precisam do convite: abra o link do convite e use "Entrar com Discord" por ali.
+- **API só local:** `HOST=127.0.0.1`. O limite de erros de senha conta por IP + e-mail, porque pelo túnel todos chegam com o mesmo IP.
 
 ## Scripts (na pasta `v2/`)
 
-| Script                                                | O que faz                                       |
-| ----------------------------------------------------- | ----------------------------------------------- |
-| `npm run dev`                                         | API + web em modo desenvolvimento               |
-| `npm run build`                                       | Build de produção de todos os pacotes           |
-| `npm run typecheck`                                   | Checagem de tipos em todos os pacotes           |
-| `npm run lint`                                        | ESLint                                          |
-| `npm run format` / `format:check`                     | Prettier                                        |
-| `npm run db:generate`                                 | Gera o Prisma Client                            |
-| `npm run db:migrate`                                  | Cria/aplica migrations em desenvolvimento       |
-| `npm run user:role -w @camprl/api -- <email> <PAPEL>` | Define o papel de um usuário                    |
-| `npm run legacy:import -w @camprl/api`                | Importa o ranking do app atual (Temporada 0)    |
-| `npm run db:backup -w @camprl/api`                    | Backup do banco (.sql.gz, guarda os 14 últimos) |
+| Script                                                  | O que faz                                       |
+| ------------------------------------------------------- | ----------------------------------------------- |
+| `npm run dev`                                           | API + web em modo desenvolvimento               |
+| `npm run build`                                         | Build de produção de todos os pacotes           |
+| `npm run typecheck`                                     | Checagem de tipos em todos os pacotes           |
+| `npm run lint`                                          | ESLint                                          |
+| `npm run format` / `format:check`                       | Prettier                                        |
+| `npm run db:generate`                                   | Gera o Prisma Client                            |
+| `npm run db:migrate`                                    | Cria/aplica migrations em desenvolvimento       |
+| `npm run user:role -w @camprl/api -- <email> <PAPEL>`   | Define o papel de um usuário                    |
+| `npm run legacy:import -w @camprl/api`                  | Importa o ranking do app atual (Temporada 0)    |
+| `npm run invite:create -w @camprl/api -- [usos] [dias]` | Cria um convite de cadastro (o primeiro acesso) |
+| `npm run db:backup -w @camprl/api`                      | Backup do banco (.sql.gz, guarda os 14 últimos) |
 
 O CI (`.github/workflows/v2-ci.yml`) roda formatação, lint, tipos e build em todo PR que altera `v2/`.
 
